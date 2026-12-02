@@ -98,7 +98,7 @@ git -C tdesktop submodule update --init --recursive --checkout
 & .\tools\build-telegram.ps1 -Parallel 2
 ```
 
-PR 编译使用显式 `-TestIdentity`，绝不能发行该产物。产品身份只在受保护候选构建中开放。所有可能含 API 配置的编译目录、缓存和日志均为私有；CI 不上传它们。
+PR 编译使用显式 `-TestIdentity`。这种产物不能进入产品候选，也不能改标签后当成正式 Release。唯一的公开例外是 [beta 测试通道](BETA-RELEASE.md#beta-测试通道)里 pin 住的那一个测试包，而且它必须标成 prerelease。产品身份只在受保护候选构建中开放。所有可能含 API 配置的编译目录、缓存和日志均为私有；CI 不上传它们。
 
 Windows 本机构建宜使用较短的工作区与构建目录路径。`git core.longpaths=true` 只解决 Git 文件操作，不能保证 MSVC 可写入超过 260 字符的对象路径。若出现 `C1083`、编译器生成文件名为空及 `Invalid argument`，先核对实际 `/Fo` 输出路径；本机已用同一编译命令仅缩短 `/Fo` 输出的对照确认过这一原因。`CMAKE_OBJECT_PATH_MAX` 无法缩短固定的目标目录层级，不能单凭设置它判定问题解决。已有构建应先核对 `CMAKE_HOME_DIRECTORY`、对象与链接记录及程序哈希，避免混淆不同构建目录；不要删除原构建、运行目录或账户数据来尝试修复。短路径目录链接只作本机临时诊断，须核对目标且不进入公开仓库；这类本机结果不替代云端候选验收。
 
@@ -112,7 +112,7 @@ Windows Release 配方固定 `releaseDebugInformation=None`，客户端编译显
 
 ## 验收与发行
 
-2026-10-31 用户要求先发布以便通过 Scoop 使用，首版当时发布为 prerelease，见 [Scoop 优先发行决定](BETA-RELEASE.md#2026-10-31-scoop-优先发行决定)。2026-11-18 起，附件发布改为普通 Release：标签 `v<version>`、`prerelease` 为 false、设为 Latest，再更新 `fishgram` 清单。历史 r11–r13 不改。客户端自动更新通道的后续推广仍按签名与恢复流程执行。
+2026-10-31 用户要求先发布以便通过 Scoop 使用，首版当时发布为 prerelease，见 [Scoop 优先发行决定](BETA-RELEASE.md#2026-10-31-scoop-优先发行决定)。2026-11-18 到 2026-12-01，正式附件发布是普通 Release：标签 `v<version>`、`prerelease` 为 false、设为 Latest，再更新 `fishgram` 清单。2026-12-02 起正式通道保持这个命名；beta 测试通道另外使用带 `-beta` 的 prerelease 和 `fishgram-beta` 清单。历史 r11–r13 不改。客户端自动更新通道的后续推广仍按签名与恢复流程执行。
 
 2026-10-19 的原 [Beta 验收范围](BETA-RELEASE.md)仅将搜索性能和对照样本两项延期，其余搜索、更新安全、安装和恢复继续保留验收项目。稳定版继续要求原完整标准。
 

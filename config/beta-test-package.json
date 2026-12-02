@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "kind": "fishgram-beta-test-package",
+  "identity": "test",
+  "productCandidate": false,
+  "signed": false,
+  "version": "7.4.4-r14-beta",
+  "tag": "v7.4.4-r14-beta",
+  "asset": "FishGram-7.4.4-r14-beta-windows-x64.zip",
+  "prerelease": true,
+  "makeLatest": false,
+  "sourceRepository": "lonefisher/tdesktop",
+  "sourceCommit": "16fed15a0a08365d9961edb0f399110c777a2ddd",
+  "headBranch": "cursor/fishgram-all-enhancements-test",
+  "pullRequest": 29,
+  "workflow": ".github/workflows/fishgram-checks.yml",
+  "event": "pull_request",
+  "runId": 45976035500,
+  "artifactName": "fishgram-windows-test",
+  "artifactId": 15204579863,
+  "artifactSize": 390347055,
+  "artifactSha256": "fea8065a755c7065def625647e0e12427f420724cfb3de0acfe08cc52a12d826",
+  "nvidia": {
+    "wheelUrl": "https://pypi.nvidia.com/nvidia-vfx/nvidia_vfx-0.2.0.0-cp311-cp311-win_amd64.whl",
+    "wheelVersion": "0.2.0.0",
+    "wheelSha256": "5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc",
+    "nvngxFile": "ngx/nvngx_dlssnr.dll",
+    "nvngxVersion": "310.8.0.0",
+    "nvngxSha256": "e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e"
+  },
+  "files": [
+    {
+      "path": "FishGramData/PORTABLE.txt",
+      "role": "portable-marker",
+      "size": 156,
+      "sha256": "686178d6c48dcd03e1b9a3385af8b78b63b920f641a8b7581db92bc5ac5f3f9f"
+    },
+    {
+      "path": "modules/x64/d3d/d3dcompiler_47.dll",
+      "role": "directx-compiler",
+      "size": 4916840,
+      "sha256": "a05d04a270f68c8c6d6ea2d23bebf8cd1d5453b26b5442fa54965f90f1c62082"
+    },
+    {
+      "path": "ngx/nvngx_dlssnr.dll",
+      "role": "nvidia-dll",
+      "package": "nvngx_dlssnr",
+      "packageVersion": "310.8.0.0",
+      "fileVersion": "310.8.0.0",
+      "size": 165840496,
+      "sha256": "e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e"
+    },
+    {
+      "path": "README.txt",
+      "role": "readme",
+      "size": 1806,
+      "sha256": "9e635cca9a83e6ed920894a0cb901bfe2ee583e2b08d47d44fa7299a263a2cf7"
+    },
+    {
+      "path": "Start-FishGram.cmd",
+      "role": "launcher",
+      "size": 143,
+      "sha256": "5558c606b5d0fce90c06f8cd1072ae37691a4cddff14902ade043bb291ef0934"
+    },
+    {
+      "path": "Telegram.exe",
+      "role": "program",
+      "size": 268320768,
+      "sha256": "b3e2bd4ba4cc1d89001645d0ab5722566eadcfe4e663180a577bca43c8d730c1"
+    },
+    {
+      "path": "THIRD_PARTY_NVIDIA.txt",
+      "role": "nvidia-notice",
+      "size": 3270,
+      "sha256": "6273e8afcecb24892f604d1261db024781db042bd58260b16bb84d900e676546"
+    },
+    {
+      "path": "vfx/cudart64_12.dll",
+      "role": "nvidia-dll",
+      "package": "nvidia-vfx",
+      "packageVersion": "0.2.0.0",
+      "fileVersion": "6.14.11.12080",
+      "size": 584304,
+      "sha256": "663b5fe65aa6c654b8b085a879f49deb19f2cb033b8f2ff8dffd06cdefe0d1db"
+    },
+    {
+      "path": "vfx/licenses/NVIDIA-Open-Model-License-Agreements-24-10-2025.pdf",
+      "role": "nvidia-license",
+      "size": 79005,
+      "sha256": "4d2fb590aa9b30c47f2058bff17291df7fa2aa0c1bd775a20703da9bb267cfab"
+    },
+    {
+      "path": "vfx/licenses/NVIDIA-Software-License-Agreement-2025.05.05.pdf",
+      "role": "nvidia-license",
+      "size": 186823,
+      "sha256": "887d7381eed7cd2e6d9fbfa9c9bbda4e32df20bf506cff79dc5c8dae20ccc531"
+    },
+    {
+      "path": "vfx/licenses/product-specific-terms-for-nvidia-ai-products-2025.05.05.pdf",
+      "role": "nvidia-license",
+      "size": 66627,
+      "sha256": "5c755ab1145deb6ce422c2d376f4c3adb55da9f6f2492f35e6d4759e7e3e5499"
+    },
+    {
+      "path": "vfx/licenses/ThirdPartyLicenses_VFX_SDK.txt",
+      "role": "nvidia-license",
+      "size": 1383377,
+      "sha256": "207b323c79c8d73a1570378597b77dd6ce15d05d0391d9c4d1aef628490bbe70"
+    },
+    {
+      "path": "vfx/licenses/THIRD_PARTY.md",
+      "role": "nvidia-license",
+      "size": 13449,
+      "sha256": "079c2cec811e34bbe321cd66578c7f1092c68550a5d0bfc5edd96f02e8fe68b8"
+    },
+    {
+      "path": "vfx/NVCVImage.dll",
+      "role": "nvidia-dll",
+      "package": "nvidia-vfx",
+      "packageVersion": "0.2.0.0",
+      "fileVersion": "0.9.7.0",
+      "size": 2694256,
+      "sha256": "689a64586c804468127647b7ed24acc36a9a9780502ffe95ad11aa4fe3286a39"
+    },
+    {
+      "path": "vfx/nvngxruntime.dll",
+      "role": "nvidia-dll",
+      "package": "nvidia-vfx",
+      "packageVersion": "0.2.0.0",
+      "fileVersion": "unknown",
+      "size": 83568,
+      "sha256": "d2dbd1993000a2eed2c7ad8cd417ffc738ea180003daacf190e737121869d637"
+    },
+    {
+      "path": "vfx/nvVFXVideoFrameGeneration.dll",
+      "role": "nvidia-dll",
+      "package": "nvidia-vfx",
+      "packageVersion": "0.2.0.0",
+      "fileVersion": "unknown",
+      "size": 207321712,
+      "sha256": "270cf4fff9329908f9770d306cb51b910ee04323af5520cd02a98a2e22aba795"
+    },
+    {
+      "path": "vfx/NVVideoEffects.dll",
+      "role": "nvidia-dll",
+      "package": "nvidia-vfx",
+      "packageVersion": "0.2.0.0",
+      "fileVersion": "1.3.0.0",
+      "size": 104560,
+      "sha256": "c6b042fc57bdb6bea88c9c52cb951582377d3f1643acf52a52d197195a1ea8f4"
+    }
+  ]
+}

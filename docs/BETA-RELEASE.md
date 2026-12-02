@@ -2,11 +2,67 @@
 
 ## 当前规则
 
-2026-11-18 起，`publish-beta-attachments.yml` 发布普通 GitHub Release。标签是 `v` 加候选版本，例如 `v7.4.4-r14`，不附加 `-beta`。标题是 `FishGram <version>`。`prerelease` 为 false，并设为 Latest。Scoop 清单名是 `fishgram`，更新命令是 `scoop update fishgram`。
+2026-12-02 起有两条分开的公开通道。正式通道保持不带 `-beta` 的普通 Release。beta 是新增的测试通道，用来发测试身份包，不替代正式通道。
 
-该入口仍只上传同一候选的便携 ZIP、对应源码、候选记录、分发记录和 SHA256。不签名，不改 Pages，不推广客户端自动更新。`autoUpdate` 保持 false，程序包不含 `Updater.exe`。已发布的 r11–r13 prerelease 及其附件不修改、不覆盖。
+正式通道仍是 `publish-beta-attachments.yml`。它只接受 fishgram `main` 上受保护产品候选，标签是 `v` 加候选版本，例如将来的 `v7.4.4-r15`，不附加 `-beta`。`prerelease` 为 false，并设为 Latest。Scoop 清单名是 `fishgram`，更新命令是 `scoop update fishgram`。这条通道不接受 tdesktop 草稿分支或测试身份包。配方里的 `channel` 只记录构建该候选时的配方值，不决定这条正式 Release 的标签后缀。
 
-候选记录里的 `channel` 必须与构建该候选时父提交上的配方一致。r14 候选仍是当时的 `beta` channel。这个字段不再决定 GitHub 标签后缀或 prerelease 标志。
+beta 测试通道是 `publish-beta-test-package.yml`。它只发布 `config/beta-test-package.json` 锁住的那一个测试包：标签 `v7.4.4-r14-beta`，`prerelease` 为 true，`make_latest` 为 false，不成为 Latest。Scoop 清单名是 `fishgram-beta`，命令是 `scoop install lonefisher/fishgram-beta` 和 `scoop update fishgram-beta`。它和 `fishgram` 使用不同的安装目录和各自的 `FishGramData`，不能同时安装，安装脚本不读取、不删除账号数据。
+
+2026-11-18 到 2026-12-01 曾把附件发布改成只有普通 Release。那条「去掉 beta」不再是当前规则。r11–r13 的历史 prerelease 和附件仍然不改。r14 还没有正式非预发布 Release；`v7.4.4-r14-beta` 只占用测试通道，不能把这个测试包再发成 `v7.4.4-r14`。
+
+## beta 测试通道
+
+这条通道发布的是 tdesktop PR [#29](https://github.com/lonefisher/tdesktop/pull/29) 的测试身份包，不是产品候选。来源是 Actions run [45976035500](https://github.com/lonefisher/tdesktop/actions/runs/45976035500)，提交 `16fed15a0a08365d9961edb0f399110c777a2ddd`，分支 `cursor/fishgram-all-enhancements-test`，artifact `fishgram-windows-test`。大小 390347055，SHA-256 `fea8065a755c7065def625647e0e12427f420724cfb3de0acfe08cc52a12d826`。字节不一致就停止，不发布。
+
+现有产品候选入口不能发这个包。`product-candidate.yml` 只在 fishgram `main` 上构建，并且 `package-candidate` 拒绝测试身份。`publish-beta-attachments.py` 还要求源码提交已经在 `custom/main` 上，标签不带 `-beta`，并设为 Latest。#29 仍是未合并草稿，fishgram `main` 的 `tdesktop` gitlink 也不指向 `16fed15a0a`。因此 beta 通道是单独的 workflow，不放宽正式入口。
+
+包内布局与正式 Scoop ZIP 不同。正式产品 ZIP 是 `Telegram.exe`、`Start-FishGram.cmd`、许可、说明和构建清单。这个测试 ZIP 是 artifact 原字节，根上还有 `vfx\`、`ngx\`、`modules\`、`THIRD_PARTY_NVIDIA.txt` 和 `FishGramData\PORTABLE.txt`。发布时不重新打包，所以哈希保持不变。便携用法仍是解压后运行 `Start-FishGram.cmd`，它用 `-workdir` 指向旁边的 `FishGramData`，不使用 `%APPDATA%\FishGram`。
+
+NVIDIA 文件不进 git。五个 `vfx` DLL 来自未改动的 nvidia-vfx 0.2.0.0 wheel（wheel SHA-256 `5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc`），`ngx\nvngx_dlssnr.dll` 的文件版本是 310.8.0.0，SHA-256 `e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e`。许可在 `vfx\licenses\`。`THIRD_PARTY_NVIDIA.txt` 和 pin 里的文件清单一起核对六个 DLL 的哈希。
+
+本预发布的附件是这个 ZIP、`beta-test-record.json` 和 `SHA256SUMS`。记录写明测试身份、未签名、不是产品候选。不附带 `corresponding-source.zip`：对应源码是公开提交 `16fed15a0a08365d9961edb0f399110c777a2ddd`。Telegram 的 `LICENSE` / `LEGAL` 在该提交里，不在这个 ZIP 里。标签打在批准发布时的 fishgram `main` 提交上，那个提交并没有编译出这个 exe。
+
+`publish_externally` 默认 false。workflow 只能从 `main` 手动运行，使用现有 `release` 环境保护和人工审批，只用 GitHub 托管的 `windows-2022`。真正发布前会再次下载 artifact，核对 GitHub digest、大小、提交、测试身份编译 job，以及 ZIP 内每个文件的哈希。已有 Release、草稿和 r11–r13 标签一律拒绝，不覆盖。发布后匿名下载再核对哈希。不签名，不改 Pages，不推广客户端自动更新。
+
+### 需要维护者批准后才做的事
+
+1. 合并本流程的 fishgram PR。不要为了赶在 artifact 过期前绕过审查。artifact 保留到 2026-12-04 14:26 UTC；过期后这组字节不能再从 Actions 下载，不能改 pin 去对另一个包。
+2. 若发布 App 还没有 tdesktop 的 `actions: read`，在安装权限里补上只读。这不改变分支保护，也不给 workflow 的 `GITHUB_TOKEN` 写权限。token 创建失败就停止。
+3. 在公开发布之前，把 `lonefisher/scoop-bucket` 的 `bucket/fishgram.json` checkver 固定到现有 `v7.4.2-r13-beta`。现在的 checkver 会选中最新的 prerelease；一旦出现 `v7.4.4-r14-beta`，`scoop update fishgram` 会去找并不存在的 `FishGram-7.4.4-r14-windows-x64.zip`。建议的 checkver：
+
+```json
+"checkver": {
+    "url": "https://api.github.com/repos/lonefisher/fishgram/releases/tags/v7.4.2-r13-beta",
+    "jsonpath": "$.tag_name",
+    "regex": "v(7\\.4\\.2-r13)-beta"
+}
+```
+
+4. 从 `main` 运行 `Publish FishGram beta test package`，保持 `publish_externally=false`，批准 `release` 环境。只检查 `fishgram-beta-test-review` 里的计划和哈希。
+5. 再次运行并明确选择 `publish_externally=true`，再次批准。这一步才创建 `v7.4.4-r14-beta`。
+6. 公开读回成功后，另交 `bucket/fishgram-beta.json`。不要在这一步修改 `bucket/fishgram.json` 的程序 URL。清单正文由 `python tools/publish_beta_test_package.py scoop-manifest` 生成。URL、资产名和 checkver 见下文。
+
+### Scoop `fishgram-beta`
+
+- 清单路径：`bucket/fishgram-beta.json`
+- 版本：`7.4.4-r14-beta`
+- URL：`https://github.com/lonefisher/fishgram/releases/download/v7.4.4-r14-beta/FishGram-7.4.4-r14-beta-windows-x64.zip`
+- SHA-256：`fea8065a755c7065def625647e0e12427f420724cfb3de0acfe08cc52a12d826`
+- `bin` 的命令名是 `fishgram-beta`，快捷方式是 `FishGram Beta`。它们指向版本目录里的 `Telegram.exe` 和 `-workdir` 下的持久化 `FishGramData`，不从 `current` 启动，避免安装锁。
+- `persist` 只有 `FishGramData`。`pre_install` 在发现 `fishgram` 已安装时停止，并且不含删除命令。
+- checkver 用 Releases API，正则 `v([\d.]+-r\d+-beta)`，捕获值本身带 `-beta`。autoupdate URL 是 `.../download/v$version/FishGram-$version-windows-x64.zip`，哈希从同一 Release 的 `SHA256SUMS` 读取。这样不会下载正式包的 `FishGram-<版本>-windows-x64.zip`。
+
+### 测试通过之后升到正式 fishgram
+
+用户确认这个测试包可用之后，才做正式发布。正式包必须是新产品候选，不能把测试身份 ZIP 改个标签再发出去。
+
+1. 由维护者合并 tdesktop #29 到 `custom/main`。
+2. 另交 fishgram 指针 PR，把 `tdesktop` gitlink 指到合并后的提交，并把配方修订号增加到尚未占用的下一号（不要复用 r14 作为正式版）。`fishgram.json` 仍保持 `autoUpdate: false`、`releaseReady: false`。
+3. 合并指针之后，由维护者在 `main` 上取得受保护产品候选。确认该候选包含 `vfx`、`ngx`、许可和哈希清单；当前 `payloadDlls` 为空，产品打包还不会带上这些运行库，这一步可能要先改配方和打包白名单。
+4. 用现有 `publish-beta-attachments.yml`，先 `publish_externally=false`，再经批准真正发布。标签不带 `-beta`，`prerelease` 为 false，并设为 Latest。
+5. 公开读回之后再更新 `bucket/fishgram.json` 的版本、URL 和哈希。`fishgram-beta` 保持独立，直到维护者决定停用测试通道。
+
+不要自行合并 #29，不要触发产品候选或 `publish_externally=true`。
 
 ## 2026-10-31 Scoop 优先发行决定
 
@@ -14,7 +70,7 @@
 
 本次发行公开列出尚未完成的完整搜索范围覆盖、网络恢复后的整轮重试、更新安装及恢复矩阵，以及下文的性能和原生遗漏对照样本。原验收记录保留实际结论，后续按用户反馈继续修复。
 
-程序 ZIP、对应源码、构建记录和 SHA256 同时发布。Scoop 安装写入 `externalupdater.d`，持久化 `FishGramData`。当时的更新命令是 `scoop update fishgram-beta`；当前命令是 `scoop update fishgram`。便携用户手动下载更新。客户端自动更新通道以后再推广，沿用签名和完整恢复验收流程。当时可直接发布这些下载附件，无需等待原完整签名发布工作流。
+程序 ZIP、对应源码、构建记录和 SHA256 同时发布。Scoop 安装写入 `externalupdater.d`，持久化 `FishGramData`。当时的更新命令是 `scoop update fishgram-beta`。正式通道的命令仍是 `scoop update fishgram`；2026-12-02 起的测试通道另行使用 `scoop update fishgram-beta`。便携用户手动下载更新。客户端自动更新通道以后再推广，沿用签名和完整恢复验收流程。当时可直接发布这些下载附件，无需等待原完整签名发布工作流。
 
 ## 原验收范围
 
@@ -27,19 +83,19 @@
 
 ## 渠道
 
-下面记录 2026-10-19 的当时规则。2026-11-18 起，附件发布改为普通 Release，见上文当前规则。当时要求 GitHub Release 标为 prerelease，更新索引只推广 `beta.json`。稳定索引不推广这个 Beta。
+下面记录 2026-10-19 的当时规则。2026-11-18 到 2026-12-01 曾把附件发布改成只有普通 Release；当前的正式通道和 beta 测试通道见上文。当时要求 GitHub Release 标为 prerelease，更新索引只推广 `beta.json`。稳定索引不推广这个 Beta。
 
 当时的 Qt6 配方构建 Beta channel。程序、Updater 和签名包使用同一 channel。客户端也支持稳定签名包进入 Beta 索引；早期候选 39128598025 保留为 Qt5 历史实测。正式发行使用完成验收的同一新版云端候选，签名 channel 保持其实际值。Beta 转稳定版时分配新修订号。
 
 当时的 Release 说明和便携 ZIP README 写明 Beta 及上述两项限制。下载入口优先指向便携 ZIP，源码单独提供。公开 QA 使用明确的 Beta 验收类型，列出这两项暂缓；其他检查仍须通过。该类型不能进入稳定索引。
 
-Scoop 首版使用当时的 `fishgram-beta` 清单。当前清单名是 `fishgram`。新的普通 Release 设为 Latest，因此可以用 `/releases/latest`。历史 prerelease 仍被该入口排除，因为它们自己标成了 prerelease。
+Scoop 首版使用当时的 `fishgram-beta` 清单。正式清单名仍是 `fishgram`。正式普通 Release 设为 Latest，因此可以用 `/releases/latest`。2026-12-02 新增的测试预发布自己标成 prerelease，不进入 `/releases/latest`。历史 prerelease 也继续被该入口排除。
 
 ## 2026-11-06 受保护云端附件发布入口
 
 本次增加 `publish-beta-attachments.yml`，手动从 `main` 运行并通过原 `release` 环境人工审批。输入成功的产品候选 run ID；默认 `publish_externally=false` 只生成可审查附件。核验直接读取 GitHub run、job、artifact 元数据并比对下载的外层 ZIP SHA256，再核验候选父提交、源码、递归依赖、程序与许可。不能用本地编造的成功记录代替来源核验。
 
-该入口只发布同一候选的确定性便携 ZIP、对应源码、候选/分发记录及 SHA256。2026-11-18 起它创建普通 Release：标签不带 `-beta`，`prerelease` 为 false，并设为 Latest。标签仍指向候选父提交及源码提交，而非后来的工作流提交。既有 Release（含草稿、部分上传，以及 r11–r13 prerelease）一律拒绝，不修补、删除或覆盖；既有标签只允许核实目标完全一致后复用。中途失败需人工核对报告中的可能已创建对象。
+该入口只发布同一产品候选的确定性便携 ZIP、对应源码、候选/分发记录及 SHA256。它创建普通 Release：标签不带 `-beta`，`prerelease` 为 false，并设为 Latest。这是正式通道，不发布 beta 测试包。标签仍指向候选父提交及源码提交，而非后来的工作流提交。既有 Release（含草稿、部分上传，以及 r11–r13 prerelease）一律拒绝，不修补、删除或覆盖；既有标签只允许核实目标完全一致后复用。中途失败需人工核对报告中的可能已创建对象。
 
 发行说明与 ZIP README 披露 Windows 程序未做 Authenticode 签名、本候选尚未完成 Windows 界面及真实账号测试，以及延期的搜索、更新安装及恢复测试。上述待验项目不能记为通过。每个公开附件匿名重新下载并核对哈希后，才生成供后续 Scoop 更新使用的公开程序 URL/哈希结果。Scoop bucket 由独立步骤更新，安装/数据保留约定不变。
 
