@@ -4,7 +4,7 @@
 
 ## 2026-12-02 beta 测试通道
 
-正式通道仍是不带 `-beta` 的普通 Release，Scoop 清单名是 `fishgram`。另增 beta 测试通道，只准备发布 tdesktop run 45976035500 的测试包，标签 `v7.4.4-r14-beta`，prerelease，不成为 Latest，Scoop 清单名是 `fishgram-beta`。r11–r13 和尚未存在的正式 r14 Release 不改。流程见 [当前规则](BETA-RELEASE.md#当前规则)。截至本记录，预发布还没有执行。
+正式通道仍是不带 `-beta` 的普通 Release，Scoop 清单名是 `fishgram`。另增 beta 测试通道，只准备发布 tdesktop run 45976035500 的测试包。该包显示版本是 `7.4.4-r12`，标签是 `v7.4.4-r12-beta`，prerelease，不成为 Latest，Scoop 清单名是 `fishgram-beta`。已有的 `v7.3.5-r12-beta` 不改。流程见 [当前规则](BETA-RELEASE.md#当前规则)。截至本记录，预发布还没有执行。
 
 ## 2026-11-18 普通 Release 规则
 

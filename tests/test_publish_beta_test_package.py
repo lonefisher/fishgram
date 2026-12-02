@@ -50,6 +50,44 @@ class BetaTestPackageTests(unittest.TestCase):
         changed["tag"] = "v7.4.2-r13-beta"
         with self.assertRaises(ValueError):
             beta.assert_lock(changed)
+        newer = json.loads(json.dumps(pin))
+        newer["displayedVersion"] = "7.4.4-r12"
+        newer["version"] = "7.4.4-r14-beta"
+        newer["tag"] = "v7.4.4-r14-beta"
+        newer["asset"] = "FishGram-7.4.4-r14-beta-windows-x64.zip"
+        with self.assertRaisesRegex(ValueError, "displayed"):
+            beta.assert_lock(newer)
+        exe = Path("/tmp/fishgram-beta-inspect/Telegram.exe")
+        if exe.is_file():
+            beta.assert_displayed_version(exe.read_bytes(), "7.4.4-r12")
+            with self.assertRaises(ValueError):
+                beta.assert_displayed_version(exe.read_bytes(), "7.4.4-r14")
+
+    def test_nvngx_signature_gate_accepts_only_valid_nvidia_subject(self):
+        beta = self.module()
+        beta.assert_nvngx_signature({
+            "status": "Valid",
+            "subject": "CN=NVIDIA Corporation, O=NVIDIA Corporation",
+            "issuer": "CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1",
+        })
+        for report in (
+            {"status": "NotSigned", "subject": "CN=NVIDIA Corporation"},
+            {"status": "Valid", "subject": "CN=Contoso"},
+            {"status": "Valid", "subject": "", "issuer": "CN=NVIDIA Corporation"},
+        ):
+            with self.assertRaisesRegex(ValueError, "Not publishing"):
+                beta.assert_nvngx_signature(report)
+        calls = []
+        def probe(path):
+            calls.append(path.name)
+            if path.name == "nvngx_dlssnr.dll":
+                return {"status": "NotSigned", "subject": "CN=NVIDIA Corporation", "issuer": ""}
+            return {"status": "NotSigned", "subject": "", "issuer": ""}
+        payload = b"MZ" + b"\x00" * 16
+        files = {name: payload for name in ["ngx/nvngx_dlssnr.dll", *beta.LOCK["dlls"]]}
+        with self.assertRaisesRegex(ValueError, "Not publishing"):
+            beta.collect_signatures(files, probe)
+        self.assertEqual(calls, ["nvngx_dlssnr.dll"])
 
     def test_zip_hash_layout_launcher_and_dll_allowlist(self):
         beta = self.module()
@@ -179,7 +217,7 @@ class BetaTestPackageTests(unittest.TestCase):
             self.assertTrue(result["prerelease"])
             self.assertFalse(result["makeLatest"])
             self.assertEqual(api.create_release.call_args.kwargs, {"prerelease": True, "make_latest": False})
-            self.assertEqual(api.create_release.call_args.args[0], "v7.4.4-r14-beta")
+            self.assertEqual(api.create_release.call_args.args[0], "v7.4.4-r12-beta")
             self.assertEqual(api.create_release.call_args.args[1], reviewed)
             calls = [call[0] for call in api.mock_calls]
             self.assertNotIn("verify_source_merged", calls)
@@ -230,8 +268,8 @@ class BetaTestPackageTests(unittest.TestCase):
         self.assertEqual(manifest["bin"][0][1], "fishgram-beta")
         self.assertNotEqual(manifest["shortcuts"][0][1], "Fishgram")
         self.assertEqual(manifest["persist"], "FishGramData")
-        self.assertIn("v7.4.4-r14-beta", manifest["architecture"]["64bit"]["url"])
-        self.assertTrue(manifest["architecture"]["64bit"]["url"].endswith("FishGram-7.4.4-r14-beta-windows-x64.zip"))
+        self.assertIn("v7.4.4-r12-beta", manifest["architecture"]["64bit"]["url"])
+        self.assertTrue(manifest["architecture"]["64bit"]["url"].endswith("FishGram-7.4.4-r12-beta-windows-x64.zip"))
         self.assertNotIn("Remove-Item", json.dumps(manifest))
         broken = json.loads(json.dumps(manifest))
         broken["bin"][0][1] = "fishgram"
@@ -255,7 +293,7 @@ class BetaTestPackageTests(unittest.TestCase):
         self.assertNotIn("permission-pages", workflow)
         self.assertNotIn("self-hosted", workflow)
         self.assertLess(workflow.index("permission-actions: read"), workflow.index("permission-contents: write"))
-        self.assertLess(workflow.index("Verify pinned beta test package"), workflow.index("permission-contents: write"))
+        self.assertLess(workflow.index("NVIDIA Authenticode without publishing"), workflow.index("permission-contents: write"))
         official = (TOOLS.parent / ".github/workflows/publish-beta-attachments.yml").read_text()
         self.assertIn("prerelease=False", (TOOLS.parent / "tools/publish_beta_attachments.py").read_text())
         self.assertIn("make_latest=True", (TOOLS.parent / "tools/publish_beta_attachments.py").read_text())

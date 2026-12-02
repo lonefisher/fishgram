@@ -41,9 +41,10 @@ REDIRECT_HOSTS = frozenset({
     "release-assets.githubusercontent.com",
 })
 LOCK = {
-    "version": "7.4.4-r14-beta",
-    "tag": "v7.4.4-r14-beta",
-    "asset": "FishGram-7.4.4-r14-beta-windows-x64.zip",
+    "displayedVersion": "7.4.4-r12",
+    "version": "7.4.4-r12-beta",
+    "tag": "v7.4.4-r12-beta",
+    "asset": "FishGram-7.4.4-r12-beta-windows-x64.zip",
     "sourceRepository": "lonefisher/tdesktop",
     "sourceCommit": "16fed15a0a08365d9961edb0f399110c777a2ddd",
     "headBranch": "cursor/fishgram-all-enhancements-test",
@@ -73,10 +74,14 @@ LAUNCHER = (
     'if not exist "%~dp0FishGramData\\" mkdir "%~dp0FishGramData"\r\n'
     'start "" "%~dp0Telegram.exe" -workdir "%~dp0FishGramData"\r\n\r\n'
 )
-RELEASE_BODY = """FishGram 7.4.4-r14 Beta Test
+RELEASE_BODY = """这是测试包实际显示的 7.4.4-r12，不是已发布的 7.3.5-r12，也不代替正式版。这个测试版多了 RTX HDR、补帧、DLSS NR 和播放器底部四个开关。
 
-这是测试身份预发布，不是产品候选，没有 Windows Authenticode，也没有客户端更新签名。
+FishGram 7.4.4-r12 Beta Test
+
+这是测试身份预发布，不是产品候选。Telegram.exe 没有 Windows Authenticode。
+ngx\\nvngx_dlssnr.dll 必须是状态 Valid、主题为 NVIDIA 的签名，否则本入口不创建 Release。
 GitHub 上标为 pre-release，不会成为 Latest。正式 fishgram 包和正式非预发布 Release 不由本入口改动。
+已有标签 v7.3.5-r12-beta 保持不变。
 
 程序包字节就是 tdesktop Actions run 45976035500 的 artifact fishgram-windows-test
 （提交 16fed15a0a08365d9961edb0f399110c777a2ddd，PR #29，草稿未合并）。
@@ -125,6 +130,13 @@ def assert_lock(pin: dict) -> None:
         raise Reject("Beta pin must stay a test identity and must not claim to be a signed product candidate.")
     if pin.get("prerelease") is not True or pin.get("makeLatest") is not False:
         raise Reject("Beta pin must be a prerelease and must not become Latest.")
+    displayed = pin.get("displayedVersion")
+    shown = re.fullmatch(r"(\d+\.\d+\.\d+)-r(\d+)", displayed or "")
+    tagged = re.fullmatch(r"v(\d+\.\d+\.\d+)-r(\d+)-beta", pin.get("tag") or "")
+    if not shown or not tagged or tagged.groups() != shown.groups():
+        raise Reject("Beta tag must use the version displayed by Telegram.exe, not a newer revision.")
+    if pin.get("version") != displayed + "-beta":
+        raise Reject("Beta version must be the displayed version plus -beta.")
     for key, expected in LOCK.items():
         if key == "dlls":
             continue
@@ -132,7 +144,7 @@ def assert_lock(pin: dict) -> None:
             raise Reject("Beta pin does not match the reviewed package lock: " + key)
     tag = pin.get("tag")
     if tag in IMMUTABLE_TAGS or not BETA_TAG_RE.fullmatch(tag or ""):
-        raise Reject("Beta tag must be a new vX.Y.Z-rN-beta tag and cannot reuse r11-r13.")
+        raise Reject("Beta tag must be a new vX.Y.Z-rN-beta tag and cannot reuse an existing release tag.")
     asset = pin.get("asset")
     if not isinstance(asset, str) or asset != "FishGram-" + pin["version"] + "-windows-x64.zip":
         raise Reject("Beta asset name must contain the -beta version.")
@@ -221,7 +233,106 @@ def verify_zip(data: bytes, pin: dict) -> dict[str, bytes]:
     for path, sha in LOCK["dlls"].items():
         if sha not in notice or path.replace("/", "\\") not in notice:
             raise Reject("THIRD_PARTY_NVIDIA.txt does not list a pinned DLL hash.")
+    assert_displayed_version(found["Telegram.exe"], pin.get("displayedVersion"))
     return found
+
+
+def _version_resource_value(blob: bytes, key: str) -> str | None:
+    """Read a VERSIONINFO value. Ignore the same word when it appears in log text."""
+    needle = key.encode("utf-16le") + b"\x00\x00"
+    found = []
+    start = 0
+    while True:
+        index = blob.find(needle, start)
+        if index < 0:
+            break
+        cursor = index + len(needle)
+        limit = min(len(blob), cursor + 32)
+        while cursor + 1 < limit and not (32 <= blob[cursor] < 127 and blob[cursor + 1] == 0):
+            cursor += 1
+        chars = []
+        while cursor + 1 < len(blob) and blob[cursor + 1] == 0 and 32 <= blob[cursor] < 127:
+            chars.append(chr(blob[cursor]))
+            cursor += 2
+            if len(chars) > 64:
+                break
+        text = "".join(chars).strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+-r\d+", text):
+            found.append(text)
+        start = index + 2
+    if len(set(found)) != 1:
+        return None
+    return found[0]
+
+
+def assert_displayed_version(exe: bytes, displayed: str) -> None:
+    """Refuse a tag newer than the FileVersion and ProductVersion stored in the exe."""
+    if not exe.startswith(b"MZ"):
+        return
+    file_version = _version_resource_value(exe, "FileVersion")
+    product_version = _version_resource_value(exe, "ProductVersion")
+    if file_version != displayed or product_version != displayed:
+        raise Reject("Telegram.exe FileVersion/ProductVersion is not the pinned displayed version. Not publishing.")
+
+
+def windows_authenticode(path: Path) -> dict:
+    """Read Get-AuthenticodeSignature. This is the publish gate and only runs on Windows."""
+    if os.name != "nt":
+        raise Reject("nvngx Authenticode verification requires the Windows publish runner.")
+    script = (
+        "$sig = Get-AuthenticodeSignature -LiteralPath $env:FISHGRAM_SIGN_PATH\n"
+        "$subject = ''; $issuer = ''\n"
+        "if ($sig.SignerCertificate) {\n"
+        "  $subject = [string]$sig.SignerCertificate.Subject\n"
+        "  $issuer = [string]$sig.SignerCertificate.Issuer\n"
+        "}\n"
+        "@{status=[string]$sig.Status; subject=$subject; issuer=$issuer} | ConvertTo-Json -Compress\n"
+    )
+    env = os.environ.copy()
+    env["FISHGRAM_SIGN_PATH"] = str(path)
+    result = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True, env=env)
+    if result.returncode:
+        raise Reject("Get-AuthenticodeSignature failed. Not publishing.")
+    try:
+        value = json.loads(result.stdout.decode("utf-8-sig"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise Reject("Authenticode result was not JSON. Not publishing.") from error
+    if not isinstance(value, dict):
+        raise Reject("Authenticode result was malformed. Not publishing.")
+    return {"status": value.get("status") or "", "subject": value.get("subject") or "",
+            "issuer": value.get("issuer") or ""}
+
+
+def assert_nvngx_signature(report: dict) -> None:
+    subject = report.get("subject") or ""
+    if report.get("status") != "Valid" or "NVIDIA" not in subject.upper():
+        raise Reject("nvngx_dlssnr.dll signature is not Valid or its subject is not NVIDIA. Not publishing.")
+
+
+def collect_signatures(files: dict, probe) -> list:
+    """Gate nvngx. Report the other NVIDIA DLLs without failing on an unsigned original."""
+    names = ["ngx/nvngx_dlssnr.dll"] + [name for name in LOCK["dlls"] if name.startswith("vfx/")]
+    reports = []
+    with tempfile.TemporaryDirectory(prefix="fishgram-authenticode-") as tmp:
+        root = Path(tmp)
+        for name in names:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(files[name])
+            report = probe(path)
+            if not isinstance(report, dict):
+                raise Reject("Authenticode probe returned no report.")
+            entry = {"path": name, "status": report.get("status") or "",
+                     "subject": report.get("subject") or "", "issuer": report.get("issuer") or "",
+                     "blocksRelease": name == "ngx/nvngx_dlssnr.dll"}
+            print(f"Authenticode {name}: status={entry['status']} subject={entry['subject']} issuer={entry['issuer']}",
+                  flush=True)
+            if entry["blocksRelease"]:
+                assert_nvngx_signature(entry)
+            reports.append(entry)
+    return reports
 
 
 def _redirect(request, fp, code, msg, headers, new_url):
@@ -345,7 +456,7 @@ def assert_checkout(root: Path, reviewed: str) -> None:
     git("ls-files", "--error-unmatch", "--", PIN_RELATIVE)
 
 
-def release_record(pin: dict, reviewed: str) -> dict:
+def release_record(pin: dict, reviewed: str, signatures: list | None = None) -> dict:
     return {
         "schema": 1,
         "kind": "fishgram-beta-test-distribution",
@@ -368,11 +479,13 @@ def release_record(pin: dict, reviewed: str) -> dict:
         "publicationCommitBuildsBinary": False,
         "correspondingSourceZip": False,
         "correspondingSource": f"https://github.com/{pin['sourceRepository']}/commit/{pin['sourceCommit']}",
+        "displayedVersion": pin["displayedVersion"],
         "nvidia": pin["nvidia"],
+        "authenticode": signatures or [],
         "files": pin["files"],
         "limitations": [
             "test identity, public Telegram API id 611335, separate from an installed FishGram session",
-            "not a product candidate and not Authenticode-signed",
+            "Telegram.exe has no Authenticode signature; nvngx_dlssnr.dll is separately signature-gated",
             "RTX hardware picture quality is unverified",
             "Telegram LICENSE and LEGAL are in the source commit, not in this zip",
             "no corresponding-source.zip; the public source commit is the source pointer",
@@ -380,8 +493,8 @@ def release_record(pin: dict, reviewed: str) -> dict:
     }
 
 
-def build_assets(archive: bytes, pin: dict, reviewed: str) -> list[tuple[str, bytes]]:
-    record = json_bytes(release_record(pin, reviewed))
+def build_assets(archive: bytes, pin: dict, reviewed: str, signatures: list | None = None) -> list[tuple[str, bytes]]:
+    record = json_bytes(release_record(pin, reviewed, signatures))
     assets = [(pin["asset"], archive), ("beta-test-record.json", record)]
     sums = "".join(f"{digest(data)}  {name}\n" for name, data in sorted(assets)).encode("ascii")
     assets.append(("SHA256SUMS", sums))
@@ -404,7 +517,8 @@ def _plan(pin: dict, reviewed: str, assets: list[tuple[str, bytes]], provenance:
     }
 
 
-def prepare(root, reviewed: str, output, *, request=http_request, enforce_checkout=True) -> dict:
+def prepare(root, reviewed: str, output, *, request=http_request, enforce_checkout=True,
+            signature_probe=None) -> dict:
     root, output = Path(root), Path(output)
     if enforce_checkout:
         assert_checkout(root, reviewed)
@@ -417,8 +531,9 @@ def prepare(root, reviewed: str, output, *, request=http_request, enforce_checko
     artifacts = fetch_json(artifacts_url, request)
     verify_provenance(run, jobs, artifacts, pin)
     archive = download_artifact(pin, request)
-    verify_zip(archive, pin)
-    assets = build_assets(archive, pin, reviewed)
+    files = verify_zip(archive, pin)
+    signatures = collect_signatures(files, signature_probe or windows_authenticode)
+    assets = build_assets(archive, pin, reviewed, signatures)
     plan = _plan(pin, reviewed, assets, {
         "runId": pin["runId"], "artifactId": pin["artifactId"],
         "artifactDigest": "sha256:" + pin["artifactSha256"],

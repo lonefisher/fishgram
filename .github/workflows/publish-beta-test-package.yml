@@ -45,7 +45,7 @@ jobs:
           repositories: tdesktop
           permission-actions: read
           permission-contents: read
-      - name: Verify pinned beta test package without publishing
+      - name: Verify hash, displayed version, and NVIDIA Authenticode without publishing
         id: preflight
         shell: pwsh
         env:

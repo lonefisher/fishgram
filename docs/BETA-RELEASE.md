@@ -6,9 +6,9 @@
 
 正式通道仍是 `publish-beta-attachments.yml`。它只接受 fishgram `main` 上受保护产品候选，标签是 `v` 加候选版本，例如将来的 `v7.4.4-r15`，不附加 `-beta`。`prerelease` 为 false，并设为 Latest。Scoop 清单名是 `fishgram`，更新命令是 `scoop update fishgram`。这条通道不接受 tdesktop 草稿分支或测试身份包。配方里的 `channel` 只记录构建该候选时的配方值，不决定这条正式 Release 的标签后缀。
 
-beta 测试通道是 `publish-beta-test-package.yml`。它只发布 `config/beta-test-package.json` 锁住的那一个测试包：标签 `v7.4.4-r14-beta`，`prerelease` 为 true，`make_latest` 为 false，不成为 Latest。Scoop 清单名是 `fishgram-beta`，命令是 `scoop install lonefisher/fishgram-beta` 和 `scoop update fishgram-beta`。它和 `fishgram` 使用不同的安装目录和各自的 `FishGramData`，不能同时安装，安装脚本不读取、不删除账号数据。
+beta 测试通道是 `publish-beta-test-package.yml`。它只发布 `config/beta-test-package.json` 锁住的那一个测试包。标签等于包里实际显示的版本再加 `-beta`，不能比该版本更新。这个 artifact 的 `Telegram.exe` 文件版本和产品版本，以及源码 `AppVersionStr`，都是 `7.4.4-r12`，所以标签是 `v7.4.4-r12-beta`。`prerelease` 为 true，`make_latest` 为 false，不成为 Latest。Scoop 清单名是 `fishgram-beta`，命令是 `scoop install lonefisher/fishgram-beta` 和 `scoop update fishgram-beta`。它和 `fishgram` 使用不同的安装目录和各自的 `FishGramData`，不能同时安装，安装脚本不读取、不删除账号数据。
 
-2026-11-18 到 2026-12-01 曾把附件发布改成只有普通 Release。那条「去掉 beta」不再是当前规则。r11–r13 的历史 prerelease 和附件仍然不改。r14 还没有正式非预发布 Release；`v7.4.4-r14-beta` 只占用测试通道，不能把这个测试包再发成 `v7.4.4-r14`。
+2026-11-18 到 2026-12-01 曾把附件发布改成只有普通 Release。那条「去掉 beta」不再是当前规则。r11–r13 的历史 prerelease 和附件仍然不改。已有标签 `v7.3.5-r12-beta` 是另一个包，不能覆盖。`v7.4.4-r12-beta` 目前不存在；发布器如果发现这个标签或 Release 已存在，仍然拒绝，不绕过。
 
 ## beta 测试通道
 
@@ -16,7 +16,11 @@ beta 测试通道是 `publish-beta-test-package.yml`。它只发布 `config/beta
 
 现有产品候选入口不能发这个包。`product-candidate.yml` 只在 fishgram `main` 上构建，并且 `package-candidate` 拒绝测试身份。`publish-beta-attachments.py` 还要求源码提交已经在 `custom/main` 上，标签不带 `-beta`，并设为 Latest。#29 仍是未合并草稿，fishgram `main` 的 `tdesktop` gitlink 也不指向 `16fed15a0a`。因此 beta 通道是单独的 workflow，不放宽正式入口。
 
-包内布局与正式 Scoop ZIP 不同。正式产品 ZIP 是 `Telegram.exe`、`Start-FishGram.cmd`、许可、说明和构建清单。这个测试 ZIP 是 artifact 原字节，根上还有 `vfx\`、`ngx\`、`modules\`、`THIRD_PARTY_NVIDIA.txt` 和 `FishGramData\PORTABLE.txt`。发布时不重新打包，所以哈希保持不变。便携用法仍是解压后运行 `Start-FishGram.cmd`，它用 `-workdir` 指向旁边的 `FishGramData`，不使用 `%APPDATA%\FishGram`。
+包内布局与正式 Scoop ZIP 不同。正式产品 ZIP 是 `Telegram.exe`、`Start-FishGram.cmd`、许可、说明和构建清单。这个测试 ZIP 是 artifact 原字节，根上还有 `vfx\`、`ngx\`、`modules\`、`THIRD_PARTY_NVIDIA.txt` 和 `FishGramData\PORTABLE.txt`。发布时不重新打包，所以哈希保持不变，也不能把 tag 改成比包内版本更新的 r14 或 r15。便携用法仍是解压后运行 `Start-FishGram.cmd`，它用 `-workdir` 指向旁边的 `FishGramData`，不使用 `%APPDATA%\FishGram`。
+
+显示版本来自两处，都是 `7.4.4-r12`，exe 里没有 “test identity” 这几个字。`Telegram/SourceFiles/core/version.h` 的关于页字符串是 `AppVersionStr = "7.4.4-r" FISHGRAM_STRINGIFY(FISHGRAM_REVISION)`。测试 workflow 用的 fishgram 配方提交 `5345fdaa01d17fb5cfef48dd0e8234f24fc7a863` 修订号是 12，只把上游版本改成源码里的 7.4.4，没有改修订号。`Telegram.exe` 的 FileVersion 和 ProductVersion 资源因此是 `7.4.4-r12`。
+
+发布前在 Windows runner 上对 `ngx\nvngx_dlssnr.dll` 调用 `Get-AuthenticodeSignature`。状态不是 `Valid`，或证书主题不含 NVIDIA，就停止，不创建 Release。签发 CA 是 DigiCert，不要求签发方字符串本身等于 NVIDIA，否则正常的 NVIDIA 签名会被误拒。`vfx` 下的 NVIDIA DLL 只记录签名状态，不因为未签名的原版文件而拦截。
 
 NVIDIA 文件不进 git。五个 `vfx` DLL 来自未改动的 nvidia-vfx 0.2.0.0 wheel（wheel SHA-256 `5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc`），`ngx\nvngx_dlssnr.dll` 的文件版本是 310.8.0.0，SHA-256 `e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e`。许可在 `vfx\licenses\`。`THIRD_PARTY_NVIDIA.txt` 和 pin 里的文件清单一起核对六个 DLL 的哈希。
 
@@ -28,7 +32,7 @@ NVIDIA 文件不进 git。五个 `vfx` DLL 来自未改动的 nvidia-vfx 0.2.0.0
 
 1. 合并本流程的 fishgram PR。不要为了赶在 artifact 过期前绕过审查。artifact 保留到 2026-12-04 14:26 UTC；过期后这组字节不能再从 Actions 下载，不能改 pin 去对另一个包。
 2. 若发布 App 还没有 tdesktop 的 `actions: read`，在安装权限里补上只读。这不改变分支保护，也不给 workflow 的 `GITHUB_TOKEN` 写权限。token 创建失败就停止。
-3. 在公开发布之前，把 `lonefisher/scoop-bucket` 的 `bucket/fishgram.json` checkver 固定到现有 `v7.4.2-r13-beta`。现在的 checkver 会选中最新的 prerelease；一旦出现 `v7.4.4-r14-beta`，`scoop update fishgram` 会去找并不存在的 `FishGram-7.4.4-r14-windows-x64.zip`。建议的 checkver：
+3. 在公开发布之前，把 `lonefisher/scoop-bucket` 的 `bucket/fishgram.json` checkver 固定到现有 `v7.4.2-r13-beta`。现在的 checkver 会选中最新的 prerelease；一旦出现 `v7.4.4-r12-beta`，`scoop update fishgram` 会去找并不存在的 `FishGram-7.4.4-r12-windows-x64.zip`。建议的 checkver：
 
 ```json
 "checkver": {
@@ -39,14 +43,14 @@ NVIDIA 文件不进 git。五个 `vfx` DLL 来自未改动的 nvidia-vfx 0.2.0.0
 ```
 
 4. 从 `main` 运行 `Publish FishGram beta test package`，保持 `publish_externally=false`，批准 `release` 环境。只检查 `fishgram-beta-test-review` 里的计划和哈希。
-5. 再次运行并明确选择 `publish_externally=true`，再次批准。这一步才创建 `v7.4.4-r14-beta`。
+5. 再次运行并明确选择 `publish_externally=true`，再次批准。这一步才创建 `v7.4.4-r12-beta`。预检若发现 `nvngx_dlssnr.dll` 签名不合格，不会走到这一步。
 6. 公开读回成功后，另交 `bucket/fishgram-beta.json`。不要在这一步修改 `bucket/fishgram.json` 的程序 URL。清单正文由 `python tools/publish_beta_test_package.py scoop-manifest` 生成。URL、资产名和 checkver 见下文。
 
 ### Scoop `fishgram-beta`
 
 - 清单路径：`bucket/fishgram-beta.json`
-- 版本：`7.4.4-r14-beta`
-- URL：`https://github.com/lonefisher/fishgram/releases/download/v7.4.4-r14-beta/FishGram-7.4.4-r14-beta-windows-x64.zip`
+- 版本：`7.4.4-r12-beta`
+- URL：`https://github.com/lonefisher/fishgram/releases/download/v7.4.4-r12-beta/FishGram-7.4.4-r12-beta-windows-x64.zip`
 - SHA-256：`fea8065a755c7065def625647e0e12427f420724cfb3de0acfe08cc52a12d826`
 - `bin` 的命令名是 `fishgram-beta`，快捷方式是 `FishGram Beta`。它们指向版本目录里的 `Telegram.exe` 和 `-workdir` 下的持久化 `FishGramData`，不从 `current` 启动，避免安装锁。
 - `persist` 只有 `FishGramData`。`pre_install` 在发现 `fishgram` 已安装时停止，并且不含删除命令。
