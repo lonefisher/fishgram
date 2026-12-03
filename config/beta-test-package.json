@@ -4,23 +4,23 @@
   "identity": "test",
   "productCandidate": false,
   "signed": false,
-  "displayedVersion": "7.4.4-r12",
-  "version": "7.4.4-r12-beta",
-  "tag": "v7.4.4-r12-beta",
-  "asset": "FishGram-7.4.4-r12-beta-windows-x64.zip",
+  "displayedVersion": "7.4.7-r12",
+  "version": "7.4.7-r12-beta",
+  "tag": "v7.4.7-r12-beta",
+  "asset": "FishGram-7.4.7-r12-beta-windows-x64.zip",
   "prerelease": true,
   "makeLatest": false,
   "sourceRepository": "lonefisher/tdesktop",
-  "sourceCommit": "16fed15a0a08365d9961edb0f399110c777a2ddd",
-  "headBranch": "cursor/fishgram-all-enhancements-test",
-  "pullRequest": 29,
+  "sourceCommit": "3e1209c6bc1dfdcbb29c0d49fdf86421578bbd0c",
+  "headBranch": "cursor/fishgram-combined-test-af7d",
+  "pullRequest": 34,
   "workflow": ".github/workflows/fishgram-checks.yml",
   "event": "pull_request",
-  "runId": 45976035500,
+  "runId": 47018402367,
   "artifactName": "fishgram-windows-test",
-  "artifactId": 15204579863,
-  "artifactSize": 390347055,
-  "artifactSha256": "fea8065a755c7065def625647e0e12427f420724cfb3de0acfe08cc52a12d826",
+  "artifactId": 15689389672,
+  "artifactSize": 394830893,
+  "artifactSha256": "04fda36d111b66d3c455685aa3b83b19a024d0f43a9b3c86e4f923195987397c",
   "nvidia": {
     "wheelUrl": "https://pypi.nvidia.com/nvidia-vfx/nvidia_vfx-0.2.0.0-cp311-cp311-win_amd64.whl",
     "wheelVersion": "0.2.0.0",
@@ -41,6 +41,12 @@
       "role": "directx-compiler",
       "size": 4916840,
       "sha256": "a05d04a270f68c8c6d6ea2d23bebf8cd1d5453b26b5442fa54965f90f1c62082"
+    },
+    {
+      "path": "modules/x64/TelegramWidgetHelper.exe",
+      "role": "widget-helper",
+      "size": 14148608,
+      "sha256": "39194e2a167b3e102b9e23c9cbd8fdea35806dabb19b68f927394533f55cb647"
     },
     {
       "path": "ngx/nvngx_dlssnr.dll",
@@ -66,8 +72,8 @@
     {
       "path": "Telegram.exe",
       "role": "program",
-      "size": 268320768,
-      "sha256": "b3e2bd4ba4cc1d89001645d0ab5722566eadcfe4e663180a577bca43c8d730c1"
+      "size": 268060672,
+      "sha256": "6c80028357b736ad72d89496c614eced759d8c1519cf1f06511ab7b9362bbab0"
     },
     {
       "path": "THIRD_PARTY_NVIDIA.txt",
