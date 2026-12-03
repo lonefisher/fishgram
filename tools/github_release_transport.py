@@ -83,13 +83,13 @@ class GitHubReleaseTransport:
         self._release_by_tag: dict[str, dict] = {}
 
     @classmethod
-    def from_environment(cls, *, request=None):
+    def from_environment(cls, *, request=None, timeout: int = 30):
         """Construct using environment values only; never accepts CLI token text."""
         parent = os.environ.get("PRODUCT_GITHUB_APP_TOKEN", "")
         source = os.environ.get("SOURCE_GITHUB_APP_TOKEN", "")
         if not parent or not source:
             raise TransportError("Separate PRODUCT_GITHUB_APP_TOKEN and SOURCE_GITHUB_APP_TOKEN are required.")
-        return cls(product_token=parent, source_token=source, request=request)
+        return cls(product_token=parent, source_token=source, request=request, timeout=timeout)
 
     @staticmethod
     def _repository(repository: str) -> str:
@@ -194,6 +194,24 @@ class GitHubReleaseTransport:
             if len(releases) < 100:
                 return False
         raise TransportError("Release listing exceeds the supported pagination bound.")
+
+    def non_prerelease_latest_tag(self) -> str | None:
+        """Return the tag GitHub exposes at /releases/latest, or None when it 404s.
+
+        That endpoint ignores prereleases. A beta test publication must not
+        become this tag.
+        """
+        status, _, body = self._api(
+            "GET", f"/repos/{PRODUCT_REPOSITORY}/releases/latest",
+            repository=PRODUCT_REPOSITORY, expected=(200, 404))
+        if status == 404:
+            return None
+        release = self._json(body, "Latest release")
+        tag = release.get("tag_name")
+        if (not isinstance(tag, str) or not tag or "/" in tag or ".." in tag
+                or release.get("prerelease") is not False or release.get("draft") is not False):
+            raise TransportError("Latest release metadata is malformed.")
+        return tag
 
     def release_prerelease(self, tag: str) -> bool:
         release = self._release_by_tag.get(tag)

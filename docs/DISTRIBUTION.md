@@ -14,7 +14,7 @@ Release 顶部说明首先链接 Windows 11 x64 便携 ZIP。解压后运行 `St
 
 2026-10-31 首版按 [Scoop 优先决定](BETA-RELEASE.md#2026-10-31-scoop-优先发行决定)先行发布，完整搜索范围、恢复后重试和更新安装恢复矩阵延期，列入 Release 已知限制。程序沿用产品候选，Scoop 管理更新；便携 ZIP 用户手动下载更新。
 
-当时的安装清单是 `bucket/fishgram-beta.json`。当前清单是 `bucket/fishgram.json`，安装命令是 `scoop install lonefisher/fishgram`。2026-11-18 起新 Release 是普通 Release，标签不带 `-beta`，可以被 `/releases/latest` 选中。r11–r13 仍是 prerelease，不改。
+当时的安装清单是 `bucket/fishgram-beta.json`。正式清单是 `bucket/fishgram.json`，安装命令是 `scoop install lonefisher/fishgram`。正式 Release 不带 `-beta`，可以被 `/releases/latest` 选中。2026-12-02 起另有测试清单 `bucket/fishgram-beta.json`，对应 prerelease 标签 `v7.4.4-r12-beta`，命令是 `scoop install lonefisher/fishgram-beta`。两个清单不能同时安装。发布这个 prerelease 之前，正式清单的 checkver 要先固定在 `v7.4.2-r13-beta`，否则它会把新的 prerelease 当成 `fishgram` 的下一版。r11–r13 仍是历史 prerelease，不改。细则见 [beta 测试通道](BETA-RELEASE.md#beta-测试通道)。
 
 目标仓库为 `lonefisher/scoop-bucket`，主分支 `master`，清单路径 `bucket/fishgram.json`。正式 Release 公开下载读回成功后提交清单，下载 URL 指向 Release 的便携 ZIP，SHA256 来自该公开附件。版本使用完整 `7.4.4-r14` 这种形式，检查新版本时保留修订号。
 
@@ -29,4 +29,4 @@ scoop bucket add lonefisher https://github.com/lonefisher/scoop-bucket
 scoop install lonefisher/fishgram
 ```
 
-后续更新顺序：发布并核验 FishGram Release → 更新清单版本、URL 和 SHA256 → 验证首次安装及升级 → 提交并推送 bucket。账户数据只留在本机，卸载时保留 Scoop persist 数据，用户明确要求清除时才另行处理。
+正式包的后续更新顺序：发布并核验 FishGram Release → 更新 `fishgram` 清单版本、URL 和 SHA256 → 验证首次安装及升级 → 提交并推送 bucket。beta 测试包使用单独的 `fishgram-beta` 清单和 `v<版本>-beta` 资产名，不写入 `fishgram` 的 URL。账户数据只留在本机，卸载时保留 Scoop persist 数据，用户明确要求清除时才另行处理。两个包的 `FishGramData` 都在各自的 persist 目录，安装脚本不跨包删除。

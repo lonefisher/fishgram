@@ -9,7 +9,7 @@ scoop bucket add lonefisher https://github.com/lonefisher/scoop-bucket
 scoop install lonefisher/fishgram
 ```
 
-Scoop 保留 `FishGramData` 中的账号与设置，使用 `scoop update fishgram` 更新。便携版解压后运行 `Start-FishGram.cmd`。新的公开发行是普通 Release：标签形如 `v7.4.4-r14`，不带 `-beta`，不是 prerelease。r11–r13 的历史 prerelease 保持不变。大范围搜索性能、原生遗漏对照样本、完整搜索范围、恢复后重试和自动更新安装恢复仍有待验项目，见 [发行说明](docs/BETA-RELEASE.md)。
+Scoop 保留 `FishGramData` 中的账号与设置。正式包使用 `scoop update fishgram`。便携版解压后运行 `Start-FishGram.cmd`。正式 Release 不带 `-beta`，不是 prerelease。beta 测试通道是单独的 prerelease 和 `fishgram-beta` 清单，不和正式包互相覆盖。r11–r13 的历史 prerelease 保持不变。已知限制和测试通道见 [发行说明](docs/BETA-RELEASE.md)。
 
 本仓库负责配方、构建工具、维护指南、规格、CI 和发行记录；[`lonefisher/tdesktop`](https://github.com/lonefisher/tdesktop) 保存源码，并通过 `tdesktop` 子模块固定具体提交。
 

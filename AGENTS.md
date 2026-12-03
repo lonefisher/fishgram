@@ -8,5 +8,5 @@
 - 凭据、账户数据、原始日志、截图、查询词、个人频道信息、依赖缓存和运行实例留在忽略目录。公開记录仅使用提交、版本、哈希、脱敏结论及已知限制。
 - 程序包只从干净候选产物目录生成。不可从运行目录打包；更新不得覆盖账户数据。跨官方版本的数据恢复须单独由用户选择。
 - 用户使用电脑时 GUI 使用 Cua Driver 后台操作，每次先读状态、操作后读回；不抢焦点或使用真实鼠标。
-- 公开发行按 [当前规则](docs/BETA-RELEASE.md)执行：普通 GitHub Release，标签不带 `-beta`，不是 prerelease，并设为 Latest。Scoop 清单名是 `fishgram`。复用已构建的产品候选，不推广客户端自动更新。2026-10-31 的首版 Beta 和 r11–r13 prerelease 是历史记录，不改其 release 或附件。
+- 公开发行按 [当前规则](docs/BETA-RELEASE.md)执行。正式通道是普通 GitHub Release：标签不带 `-beta`，不是 prerelease，并设为 Latest；Scoop 清单名是 `fishgram`。beta 是另外的测试通道：只发布 pin 住的测试包，标签带 `-beta`，是 prerelease，不成为 Latest；Scoop 清单名是 `fishgram-beta`。两条通道都不推广客户端自动更新。2026-10-31 的首版 Beta 和 r11–r13 prerelease 是历史记录，不改其 release 或附件。
 - 不自动启用付费 runner。简洁中文汇报；技能公共目录为 `~/.agents/skills`。

@@ -67,4 +67,6 @@ python tools/publish_beta_attachments.py prepare --root . --reviewed-commit <rev
 
 发布步骤在预检完成后才请求原有 App 的两个独立仓库 token，不增加 secret 或安装权限、不请求 Pages 权限。发布时重新核验来源及全部附件，然后创建源码标签、候选父提交上的草稿普通 Release（标签 `v<version>`，不带 `-beta`，`prerelease` 为 false，并设为 Latest）、上传所有附件并公开。`public-result.json` 只在所有附件匿名下载核验通过后产生，包含后续 Scoop 更新所需程序 URL、SHA256、大小及全部附件记录。上传的工作流审查产物不等同公开发行成功。
 
-已有 Release 一律停止，包括草稿与部分上传，也包括历史 `-beta` prerelease；不自动恢复或覆盖。失败信息列出可能已创建对象的地址，维护者先读回现场，不得把失败执行当作成功，也不得通过重跑覆盖既有附件。本路径不推广客户端更新通道，未执行的 Windows 界面/账号、搜索、更新及恢复验收须如实披露。原完整签名和索引推广流程保持原门槛。Scoop 命令是 `scoop update fishgram`。
+已有 Release 一律停止，包括草稿与部分上传，也包括历史 `-beta` prerelease；不自动恢复或覆盖。失败信息列出可能已创建对象的地址，维护者先读回现场，不得把失败执行当作成功，也不得通过重跑覆盖既有附件。本路径不推广客户端更新通道，未执行的 Windows 界面/账号、搜索、更新及恢复验收须如实披露。原完整签名和索引推广流程保持原门槛。这条正式通道的 Scoop 命令是 `scoop update fishgram`。
+
+测试身份包不走本文件的产品候选入口。2026-12-02 起的 beta 测试通道见 [beta 测试通道](BETA-RELEASE.md#beta-测试通道)：只发布 pin 住的一个 artifact，标签带 `-beta`，`prerelease` 为 true，不成为 Latest，Scoop 清单是 `fishgram-beta`。`publish_externally` 仍默认关闭。

@@ -2,9 +2,13 @@
 
 本页记录实现、验证结果和接续步骤。Comet 的验收结论由 Runtime 管理。
 
+## 2026-12-02 beta 测试通道
+
+正式通道仍是不带 `-beta` 的普通 Release，Scoop 清单名是 `fishgram`。另增 beta 测试通道，只准备发布 tdesktop run 45976035500 的测试包。该包显示版本是 `7.4.4-r12`，标签是 `v7.4.4-r12-beta`，prerelease，不成为 Latest，Scoop 清单名是 `fishgram-beta`。已有的 `v7.3.5-r12-beta` 不改。流程见 [当前规则](BETA-RELEASE.md#当前规则)。截至本记录，预发布还没有执行。
+
 ## 2026-11-18 普通 Release 规则
 
-附件发布改为普通 Release：标签 `v<version>`、`prerelease` 为 false、设为 Latest，Scoop 清单名是 `fishgram`。r14 还没有发布。r11–r13 prerelease 及其附件保持原样。详见 [当前规则](BETA-RELEASE.md#当前规则)。
+这一节是 2026-11-18 到 2026-12-01 的规则，已被上面的双通道规则取代。当时附件发布改为普通 Release：标签 `v<version>`、`prerelease` 为 false、设为 Latest，Scoop 清单名是 `fishgram`。r14 当时还没有发布。r11–r13 prerelease 及其附件保持原样。
 
 ## 2026-10-31 首版 Scoop Beta
 
