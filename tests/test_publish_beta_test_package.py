@@ -30,9 +30,9 @@ class BetaTestPackageTests(unittest.TestCase):
         beta = self.module()
         pin = beta.load_pin(TOOLS.parent)
         self.assertEqual(pin["artifactSha256"], beta.LOCK["artifactSha256"])
-        self.assertEqual(pin["artifactSize"], 390347055)
-        self.assertEqual(pin["runId"], 45976035500)
-        self.assertEqual(pin["sourceCommit"], "16fed15a0a08365d9961edb0f399110c777a2ddd")
+        self.assertEqual(pin["artifactSize"], 394830893)
+        self.assertEqual(pin["runId"], 47018402367)
+        self.assertEqual(pin["sourceCommit"], "3e1209c6bc1dfdcbb29c0d49fdf86421578bbd0c")
         self.assertEqual(pin["identity"], "test")
         self.assertFalse(pin["productCandidate"])
         self.assertTrue(pin["tag"].endswith("-beta"))
@@ -51,17 +51,17 @@ class BetaTestPackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             beta.assert_lock(changed)
         newer = json.loads(json.dumps(pin))
-        newer["displayedVersion"] = "7.4.4-r12"
-        newer["version"] = "7.4.4-r14-beta"
-        newer["tag"] = "v7.4.4-r14-beta"
-        newer["asset"] = "FishGram-7.4.4-r14-beta-windows-x64.zip"
+        newer["displayedVersion"] = "7.4.7-r12"
+        newer["version"] = "7.4.7-r14-beta"
+        newer["tag"] = "v7.4.7-r14-beta"
+        newer["asset"] = "FishGram-7.4.7-r14-beta-windows-x64.zip"
         with self.assertRaisesRegex(ValueError, "displayed"):
             beta.assert_lock(newer)
         exe = Path("/tmp/fishgram-beta-inspect/Telegram.exe")
         if exe.is_file():
-            beta.assert_displayed_version(exe.read_bytes(), "7.4.4-r12")
+            beta.assert_displayed_version(exe.read_bytes(), "7.4.7-r12")
             with self.assertRaises(ValueError):
-                beta.assert_displayed_version(exe.read_bytes(), "7.4.4-r14")
+                beta.assert_displayed_version(exe.read_bytes(), "7.4.7-r14")
 
     def test_nvngx_signature_gate_accepts_only_valid_nvidia_subject(self):
         beta = self.module()
@@ -217,7 +217,7 @@ class BetaTestPackageTests(unittest.TestCase):
             self.assertTrue(result["prerelease"])
             self.assertFalse(result["makeLatest"])
             self.assertEqual(api.create_release.call_args.kwargs, {"prerelease": True, "make_latest": False})
-            self.assertEqual(api.create_release.call_args.args[0], "v7.4.4-r12-beta")
+            self.assertEqual(api.create_release.call_args.args[0], "v7.4.7-r12-beta")
             self.assertEqual(api.create_release.call_args.args[1], reviewed)
             calls = [call[0] for call in api.mock_calls]
             self.assertNotIn("verify_source_merged", calls)
@@ -268,8 +268,8 @@ class BetaTestPackageTests(unittest.TestCase):
         self.assertEqual(manifest["bin"][0][1], "fishgram-beta")
         self.assertNotEqual(manifest["shortcuts"][0][1], "Fishgram")
         self.assertEqual(manifest["persist"], "FishGramData")
-        self.assertIn("v7.4.4-r12-beta", manifest["architecture"]["64bit"]["url"])
-        self.assertTrue(manifest["architecture"]["64bit"]["url"].endswith("FishGram-7.4.4-r12-beta-windows-x64.zip"))
+        self.assertIn("v7.4.7-r12-beta", manifest["architecture"]["64bit"]["url"])
+        self.assertTrue(manifest["architecture"]["64bit"]["url"].endswith("FishGram-7.4.7-r12-beta-windows-x64.zip"))
         self.assertNotIn("Remove-Item", json.dumps(manifest))
         broken = json.loads(json.dumps(manifest))
         broken["bin"][0][1] = "fishgram"

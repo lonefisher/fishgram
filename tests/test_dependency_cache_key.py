@@ -70,7 +70,7 @@ class DependencyCacheKeyTests(unittest.TestCase):
     def test_toolchain_and_runner_changes_invalidate_dependencies(self):
         original = self.key()
         for field, value in [('platform', 'windows-arm64'), ('msvc', '14.45'),
-                             ('windowsSdk', '10.0.26200.0'), ('qt', '6.12.0')]:
+                             ('windowsSdk', '10.0.26200.0'), ('qt', '6.11.2')]:
             with self.subTest(field=field):
                 self.write_recipe(dict(self.recipe, **{field: value}))
                 self.assertNotEqual(self.key(), original)

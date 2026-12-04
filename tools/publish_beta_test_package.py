@@ -41,21 +41,21 @@ REDIRECT_HOSTS = frozenset({
     "release-assets.githubusercontent.com",
 })
 LOCK = {
-    "displayedVersion": "7.4.4-r12",
-    "version": "7.4.4-r12-beta",
-    "tag": "v7.4.4-r12-beta",
-    "asset": "FishGram-7.4.4-r12-beta-windows-x64.zip",
+    "displayedVersion": "7.4.7-r12",
+    "version": "7.4.7-r12-beta",
+    "tag": "v7.4.7-r12-beta",
+    "asset": "FishGram-7.4.7-r12-beta-windows-x64.zip",
     "sourceRepository": "lonefisher/tdesktop",
-    "sourceCommit": "16fed15a0a08365d9961edb0f399110c777a2ddd",
-    "headBranch": "cursor/fishgram-all-enhancements-test",
-    "pullRequest": 29,
+    "sourceCommit": "3e1209c6bc1dfdcbb29c0d49fdf86421578bbd0c",
+    "headBranch": "cursor/fishgram-combined-test-af7d",
+    "pullRequest": 34,
     "workflow": ".github/workflows/fishgram-checks.yml",
     "event": "pull_request",
-    "runId": 45976035500,
+    "runId": 47018402367,
     "artifactName": "fishgram-windows-test",
-    "artifactId": 15204579863,
-    "artifactSize": 390347055,
-    "artifactSha256": "fea8065a755c7065def625647e0e12427f420724cfb3de0acfe08cc52a12d826",
+    "artifactId": 15689389672,
+    "artifactSize": 394830893,
+    "artifactSha256": "04fda36d111b66d3c455685aa3b83b19a024d0f43a9b3c86e4f923195987397c",
     "wheelVersion": "0.2.0.0",
     "wheelSha256": "5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc",
     "nvngxVersion": "310.8.0.0",
@@ -74,18 +74,18 @@ LAUNCHER = (
     'if not exist "%~dp0FishGramData\\" mkdir "%~dp0FishGramData"\r\n'
     'start "" "%~dp0Telegram.exe" -workdir "%~dp0FishGramData"\r\n\r\n'
 )
-RELEASE_BODY = """这是测试包实际显示的 7.4.4-r12，不是已发布的 7.3.5-r12，也不代替正式版。这个测试版多了 RTX HDR、补帧、DLSS NR 和播放器底部四个开关。
+RELEASE_BODY = """这是测试包实际显示的 7.4.7-r12，不是已发布的 7.3.5-r12，也不代替正式版。这个测试版多了 RTX HDR、补帧、DLSS NR 和播放器底部四个开关。
 
-FishGram 7.4.4-r12 Beta Test
+FishGram 7.4.7-r12 Beta Test
 
 这是测试身份预发布，不是产品候选。Telegram.exe 没有 Windows Authenticode。
 ngx\\nvngx_dlssnr.dll 必须是状态 Valid、主题为 NVIDIA 的签名，否则本入口不创建 Release。
 GitHub 上标为 pre-release，不会成为 Latest。正式 fishgram 包和正式非预发布 Release 不由本入口改动。
 已有标签 v7.3.5-r12-beta 保持不变。
 
-程序包字节就是 tdesktop Actions run 45976035500 的 artifact fishgram-windows-test
-（提交 16fed15a0a08365d9961edb0f399110c777a2ddd，PR #29，草稿未合并）。
-SHA-256 必须是 fea8065a755c7065def625647e0e12427f420724cfb3de0acfe08cc52a12d826，大小 390347055。不一致则没有发布。
+程序包字节就是 tdesktop Actions run 47018402367 的 artifact fishgram-windows-test
+（提交 3e1209c6bc1dfdcbb29c0d49fdf86421578bbd0c，PR #34）。
+SHA-256 必须是 04fda36d111b66d3c455685aa3b83b19a024d0f43a9b3c86e4f923195987397c，大小 394830893。不一致则没有发布。
 
 便携用法：解压到新的可写目录，运行 Start-FishGram.cmd。账号和设置在旁边的 FishGramData。
 不要使用 %APPDATA%\\FishGram，不要把 Telegram.exe 拷进已安装的 fishgram 目录，也不要覆盖那份 FishGramData。
@@ -685,7 +685,7 @@ def scoop_manifest(pin: dict | None = None) -> dict:
             },
         },
         "notes": [
-            "Beta test build from tdesktop 16fed15a0a (PR 29). Not a product candidate and not a stable release.",
+            "Beta test build from tdesktop 3e1209c6bc1d (PR 34). Not a product candidate and not a stable release.",
             "Do not install beside fishgram. This package has its own directory and its own FishGramData. The installer does not read or delete either package's account data.",
             "Run fishgram-beta or the FishGram Beta shortcut. A portable unzip runs Start-FishGram.cmd and keeps FishGramData beside Telegram.exe.",
             "Update with scoop update fishgram-beta. The client's built-in updater is disabled for this Scoop install.",
@@ -707,7 +707,7 @@ def validate_scoop_manifest(manifest: dict, pin: dict) -> None:
     for banned in ("Remove-Item", "rmdir", "Clear-Item", "del ", "Format-"):
         if banned in blob:
             raise Reject("Scoop beta manifest must not delete data.")
-    if OFFICIAL_ASSET_RE.fullmatch(pin["asset"]) or "FishGram-7.4.4-r14-windows-x64.zip" in blob:
+    if OFFICIAL_ASSET_RE.fullmatch(pin["asset"]) or "FishGram-7.4.7-r14-windows-x64.zip" in blob:
         raise Reject("Scoop beta manifest points at the official package name.")
     bin_entry = manifest.get("bin", [[]])[0]
     shortcut = manifest.get("shortcuts", [[]])[0]
