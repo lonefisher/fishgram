@@ -17,8 +17,76 @@ concurrency:
   group: cloud-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Path filters on `on:` would leave the required "Test identity compile"
+  # check pending. This job always finishes and records an explicit decision.
+  # A missing diff, a failed checkout, or any other anomaly compiles.
+  classify:
+    name: Classify cloud build scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      compile_needed: ${{ steps.scope.outputs.compile_needed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        id: checkout
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether test identity compile is required
+        id: scope
+        if: "${{ !cancelled() }}"
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+        run: |
+          set +e
+          write_true() { echo "compile_needed=true" >>"$GITHUB_OUTPUT"; }
+          if [ -z "${GITHUB_OUTPUT:-}" ]; then
+            echo "compile_needed=true"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" != "pull_request" ] || [ "$CHECKOUT_OUTCOME" != "success" ]; then
+            write_true
+            exit 0
+          fi
+          diff_file="$(mktemp)" || { write_true; exit 0; }
+          valid_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
+          if ! valid_sha "$BASE_SHA" || ! valid_sha "$HEAD_SHA"; then
+            write_true
+            exit 0
+          fi
+          if ! git cat-file -e "${BASE_SHA}^{commit}" >/dev/null 2>&1 || ! git cat-file -e "${HEAD_SHA}^{commit}" >/dev/null 2>&1; then
+            write_true
+            exit 0
+          fi
+          if ! git diff --name-only --no-renames -z "$BASE_SHA" "$HEAD_SHA" >"$diff_file"; then
+            write_true
+            exit 0
+          fi
+          if command -v python3 >/dev/null 2>&1; then
+            python3 tools/cloud_build_scope.py --paths-file "$diff_file" --github-output "$GITHUB_OUTPUT"
+          elif command -v python >/dev/null 2>&1; then
+            python tools/cloud_build_scope.py --paths-file "$diff_file" --github-output "$GITHUB_OUTPUT"
+          else
+            write_true
+            exit 0
+          fi
+          if [ "$?" -ne 0 ]; then
+            write_true
+          fi
+          exit 0
   compile:
     name: Test identity compile
+    needs: classify
+    # A skipped required job is treated as success, so classify must not fail
+    # open. Non-PR events compile. A failed classify compiles. Only an explicit
+    # compile_needed=false on a pull request skips this job.
+    if: "${{ !cancelled() && (needs.classify.result != 'success' || github.event_name != 'pull_request' || needs.classify.outputs.compile_needed == 'true') }}"
     runs-on: windows-2022
     timeout-minutes: 350
     steps:
