@@ -33,11 +33,12 @@ class ProductBuildTargetTests(unittest.TestCase):
         self.assertIn('if (-not $ProductCandidate -and $autoUpdate)', target_block)
         self.assertNotIn("+= 'Packer'", target_block)
 
-    def test_recipe_is_v744_r14_without_updater_payload(self):
+    def test_recipe_is_v747_r14_without_updater_payload(self):
         recipe = json.loads((ROOT / 'fishgram.json').read_text(encoding='utf-8-sig'))
-        self.assertEqual(recipe['upstreamTag'], 'v7.4.4')
-        self.assertEqual(recipe['upstreamVersion'], '7.4.4')
-        self.assertEqual(recipe['upstreamCommit'], 'bf4f714036f21c750d535dab199c811b3f9bfdd4')
+        self.assertEqual(recipe['upstreamTag'], 'v7.4.7')
+        self.assertEqual(recipe['upstreamVersion'], '7.4.7')
+        self.assertEqual(recipe['upstreamCommit'], '85d55638476185e9af32aac888371ef9da06cfb9')
+        self.assertEqual(recipe['qt'], '6.12.0')
         self.assertEqual(recipe['revision'], 14)
         self.assertFalse(recipe['autoUpdate'])
         self.assertEqual(recipe['payloadFiles'], ['Telegram.exe'])
