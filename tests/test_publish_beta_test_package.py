@@ -131,6 +131,78 @@ class BetaTestPackageTests(unittest.TestCase):
             beta.collect_signatures(files, probe)
         self.assertEqual(calls, ["nvngx_dlssnr.dll"])
 
+    def test_windows_authenticode_child_env_drops_psmodulepath_and_keeps_nvidia_gate(self):
+        beta = self.module()
+        body = json.dumps({
+            "status": "Valid",
+            "subject": "CN=NVIDIA Corporation, O=NVIDIA Corporation",
+            "issuer": "CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1",
+        }).encode()
+        completed = mock.Mock(returncode=0, stdout=body, stderr=b"")
+        with mock.patch.object(beta.os, "name", "nt"), \
+                mock.patch.dict(beta.os.environ, {"PSModulePath": r"C:\Program Files\PowerShell\7\Modules"}), \
+                mock.patch.object(beta.subprocess, "run", return_value=completed) as run:
+            report = beta.windows_authenticode(Path("nvngx_dlssnr.dll"))
+        child = run.call_args.kwargs["env"]
+        self.assertFalse(any(key.lower() == "psmodulepath" for key in child))
+        self.assertEqual(child["FISHGRAM_SIGN_PATH"], str(Path("nvngx_dlssnr.dll")))
+        command = run.call_args.args[0]
+        self.assertEqual(command[0], "powershell.exe")
+        script = command[-1]
+        self.assertIn("$null -eq $sig", script)
+        self.assertIn("exit 1", script)
+        self.assertEqual(report["status"], "Valid")
+        self.assertIn("NVIDIA", report["subject"].upper())
+        beta.assert_nvngx_signature(report)
+        not_signed = json.dumps({"status": "NotSigned", "subject": "", "issuer": ""}).encode()
+        with mock.patch.object(beta.os, "name", "nt"), \
+                mock.patch.object(beta.subprocess, "run", return_value=mock.Mock(
+                    returncode=0, stdout=not_signed, stderr=b"")):
+            report = beta.windows_authenticode(Path("nvngx_dlssnr.dll"))
+        self.assertEqual(report["status"], "NotSigned")
+        with self.assertRaisesRegex(ValueError, "Not publishing"):
+            beta.assert_nvngx_signature(report)
+
+    def test_windows_authenticode_rejects_nonzero_or_empty_output_with_stderr_snippet(self):
+        beta = self.module()
+        stderr = (
+            "Get-AuthenticodeSignature : The module could not be loaded.\n"
+            "line-2\nline-3\nline-4\nline-5\n"
+            "line-6 should not be included\n"
+        ).encode()
+        cases = (
+            mock.Mock(returncode=1, stdout=b"", stderr=stderr),
+            mock.Mock(returncode=0, stdout=b"\n", stderr=stderr),
+            mock.Mock(returncode=1, stdout=b"", stderr=(b"module could not be loaded " + b"x" * 800)),
+        )
+        for index, completed in enumerate(cases):
+            with self.subTest(index=index, returncode=completed.returncode):
+                with mock.patch.object(beta.os, "name", "nt"), \
+                        mock.patch.dict(beta.os.environ, {"PSModulePath": "pwsh-modules"}), \
+                        mock.patch.object(beta.subprocess, "run", return_value=completed):
+                    with self.assertRaises(ValueError) as raised:
+                        beta.windows_authenticode(Path("nvngx_dlssnr.dll"))
+                message = str(raised.exception)
+                self.assertIn("could not be loaded", message)
+                self.assertIn("Not publishing", message)
+                self.assertNotIn("line-6", message)
+                self.assertNotIn("x" * 600, message)
+                self.assertLess(len(message), 800)
+                if b"line-5" in completed.stderr:
+                    self.assertIn("line-5", message)
+
+    @unittest.skipUnless(os.name == "nt", "Authenticode probe runs in Windows PowerShell 5.1")
+    def test_windows_authenticode_runs_when_parent_has_pwsh_module_path(self):
+        beta = self.module()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nvngx_dlssnr.dll"
+            path.write_bytes(b"MZ" + b"\x00" * 64)
+            with mock.patch.dict(os.environ, {"PSModulePath": r"C:\Program Files\PowerShell\7\Modules"}):
+                report = beta.windows_authenticode(path)
+        self.assertTrue(report["status"])
+        with self.assertRaisesRegex(ValueError, "Not publishing"):
+            beta.assert_nvngx_signature(report)
+
     def test_zip_hash_layout_launcher_and_dll_allowlist(self):
         beta = self.module()
         dll_sha = hashlib.sha256(b"dll").hexdigest()
