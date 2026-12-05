@@ -198,15 +198,28 @@ def _private_acl(path: Path, *, validate_only=False, require_protected=True) -> 
             kernel.LocalFree(descriptor)
 
 
+def _removed_marker_stage(path: Path) -> bool:
+    """A peer initializer deletes only its own .partial file after publishing the marker."""
+    return bool(MARKER_STAGE.fullmatch(path.name)) and not os.path.lexists(path)
+
+
+def _validate_private_entry(path: Path) -> None:
+    try:
+        _reject_link(path)
+        _private_acl(path, validate_only=True, require_protected=False)
+    except (FileNotFoundError, RecoveryError):
+        if _removed_marker_stage(path):
+            return
+        raise
+
+
 def _validate_private_tree(root: Path) -> None:
     if os.name != 'nt':
         return
     _private_acl(root, validate_only=True, require_protected=True)
     for directory, folders, files in os.walk(root, followlinks=False):
         for name in folders + files:
-            path = Path(directory) / name
-            _reject_link(path)
-            _private_acl(path, validate_only=True, require_protected=False)
+            _validate_private_entry(Path(directory) / name)
 
 
 def process_running(executable: Path) -> bool:
@@ -557,13 +570,24 @@ def _validate_snapshot_root_entries(root: Path) -> bool:
     marker = root / MARKER
     entries = list(root.iterdir())
     for path in entries:
-        _reject_link(path)
+        try:
+            _reject_link(path)
+        except FileNotFoundError:
+            if _removed_marker_stage(path):
+                continue
+            raise
     marked = os.path.lexists(marker)
     if marked and _snapshot_marker_data(marker) != MARKER_CONTENT:
         raise RecoveryError('Refusing an existing unrelated snapshot directory.')
     for path in entries:
         if MARKER_STAGE.fullmatch(path.name) and not path.is_dir():
-            if not MARKER_CONTENT.startswith(_snapshot_marker_data(path)):
+            try:
+                data = _snapshot_marker_data(path)
+            except FileNotFoundError:
+                if _removed_marker_stage(path):
+                    continue
+                raise
+            if not MARKER_CONTENT.startswith(data):
                 raise RecoveryError('Unrecognized snapshot initialization contents.')
         elif not marked or (path.name not in (MARKER, '.snapshot.lock')
                             and not SNAPSHOT.fullmatch(path.name)
