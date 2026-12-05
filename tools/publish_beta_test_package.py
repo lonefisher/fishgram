@@ -275,12 +275,35 @@ def assert_displayed_version(exe: bytes, displayed: str) -> None:
         raise Reject("Telegram.exe FileVersion/ProductVersion is not the pinned displayed version. Not publishing.")
 
 
+def _stderr_snippet(payload: bytes, *, lines: int = 5, limit: int = 500) -> str:
+    """Keep a short probe failure in the refusal. Stderr here has no tokens or URLs."""
+    text = (payload or b"").decode("utf-8", errors="replace")
+    snippet = "\n".join(text.splitlines()[:lines]).strip()
+    if len(snippet) > limit:
+        snippet = snippet[:limit].rstrip()
+    return snippet
+
+
 def windows_authenticode(path: Path) -> dict:
     """Read Get-AuthenticodeSignature. This is the publish gate and only runs on Windows."""
     if os.name != "nt":
         raise Reject("nvngx Authenticode verification requires the Windows publish runner.")
+    # powershell.exe is Windows PowerShell 5.1. The publish step's shell is pwsh 7, and a
+    # child 5.1 process that inherits PSModulePath cannot load Microsoft.PowerShell.Security,
+    # so Get-AuthenticodeSignature produces no object and an empty status. Drop the variable
+    # before the process starts and let 5.1 build its own default module path.
     script = (
-        "$sig = Get-AuthenticodeSignature -LiteralPath $env:FISHGRAM_SIGN_PATH\n"
+        "$ErrorActionPreference = 'Stop'\n"
+        "try {\n"
+        "  $sig = Get-AuthenticodeSignature -LiteralPath $env:FISHGRAM_SIGN_PATH\n"
+        "} catch {\n"
+        "  [Console]::Error.WriteLine($_.ToString())\n"
+        "  exit 1\n"
+        "}\n"
+        "if ($null -eq $sig) {\n"
+        "  [Console]::Error.WriteLine('Get-AuthenticodeSignature returned no signature object.')\n"
+        "  exit 1\n"
+        "}\n"
         "$subject = ''; $issuer = ''\n"
         "if ($sig.SignerCertificate) {\n"
         "  $subject = [string]$sig.SignerCertificate.Subject\n"
@@ -288,13 +311,15 @@ def windows_authenticode(path: Path) -> dict:
         "}\n"
         "@{status=[string]$sig.Status; subject=$subject; issuer=$issuer} | ConvertTo-Json -Compress\n"
     )
-    env = os.environ.copy()
+    env = {key: value for key, value in os.environ.copy().items() if key.lower() != "psmodulepath"}
     env["FISHGRAM_SIGN_PATH"] = str(path)
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
         capture_output=True, env=env)
-    if result.returncode:
-        raise Reject("Get-AuthenticodeSignature failed. Not publishing.")
+    if result.returncode or not (result.stdout or b"").strip():
+        snippet = _stderr_snippet(result.stderr)
+        detail = f" {snippet}" if snippet else ""
+        raise Reject(f"Get-AuthenticodeSignature failed.{detail} Not publishing.")
     try:
         value = json.loads(result.stdout.decode("utf-8-sig"))
     except (UnicodeError, json.JSONDecodeError) as error:
