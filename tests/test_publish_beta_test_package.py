@@ -1,12 +1,16 @@
 """The beta test channel publishes one pinned test zip as a prerelease."""
+from email.message import Message
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest import mock
+from urllib.request import BaseHandler
+from urllib.response import addinfourl
 import zipfile
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
@@ -19,6 +23,44 @@ def _zip(entries):
         for name, payload in entries.items():
             archive.writestr(name, payload)
     return buffer.getvalue()
+
+
+def _scripted_responses(beta, steps, call):
+    """Run call() with http_request's opener, and no network.
+
+    steps are (status, header pairs, body) answers for successive HTTPS requests.
+    """
+    steps = list(steps)
+    seen = []
+    captured = {}
+
+    class ScriptedHTTPS(BaseHandler):
+        handler_order = 50
+
+        def https_open(self, req):
+            seen.append(req)
+            if not steps:
+                raise AssertionError("unexpected extra request")
+            code, fields, body = steps.pop(0)
+            headers = Message()
+            for name, value in fields:
+                headers[name] = value
+            response = addinfourl(io.BytesIO(body), headers, req.full_url, code)
+            response.msg = "scripted"
+            return response
+
+    real_build = beta.build_opener
+
+    def build(*args, **kwargs):
+        opener = real_build(*args, **kwargs)
+        opener.add_handler(ScriptedHTTPS())
+        captured["opener"] = opener
+        captured["passed"] = args
+        return opener
+
+    with mock.patch.object(beta, "build_opener", build):
+        result = call()
+    return result, seen, captured
 
 
 class BetaTestPackageTests(unittest.TestCase):
@@ -328,3 +370,99 @@ class BetaTestPackageTests(unittest.TestCase):
                 pass
         with self.assertRaises(ValueError):
             beta._redirect(Request(), None, 302, "found", {}, "https://evil.example/archive.zip")
+
+    def _artifact_url(self):
+        return "https://api.github.com/repos/lonefisher/tdesktop/actions/artifacts/1/zip"
+
+    def test_http_request_opener_has_only_the_guard_redirect(self):
+        beta = self.module()
+        result, _seen, captured = _scripted_responses(
+            beta, [(200, [], b"zip-bytes")],
+            lambda: beta.http_request("GET", self._artifact_url(), {}, timeout=5))
+        self.assertEqual(result, (200, b"zip-bytes", "api.github.com"))
+        opener = captured["opener"]
+        redirects = [handler for handler in opener.handlers if isinstance(handler, beta.HTTPRedirectHandler)]
+        self.assertEqual([type(handler).__name__ for handler in redirects], ["Guard"])
+        self.assertEqual(captured["passed"], (redirects[0],))
+        self.assertIs(redirects[0].redirect_request, beta._redirect)
+        for code in (301, 302, 303, 307, 308):
+            chain = opener.handle_error["http"][code]
+            self.assertEqual(chain, redirects)
+
+    def test_blob_redirect_strips_authorization(self):
+        beta = self.module()
+        token = "super-secret-token"
+        location = "https://productionresultssa9.blob.core.windows.net/zip?sig=secret-query"
+        result, seen, _captured = _scripted_responses(beta, [
+            (302, [("Location", location)], b""),
+            (200, [], b"zip-bytes"),
+        ], lambda: beta.http_request("GET", self._artifact_url(), {
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer " + token,
+            "User-Agent": "FishGram-beta-test-publisher",
+        }, timeout=5))
+        self.assertEqual(result[0], 200)
+        self.assertEqual(result[1], b"zip-bytes")
+        self.assertEqual(result[2], "productionresultssa9.blob.core.windows.net")
+        self.assertNotIn("secret-query", result[2])
+        self.assertEqual(len(seen), 2)
+        self.assertIn(token, seen[0].get_header("Authorization") or "")
+        redirected = seen[1]
+        self.assertIn("productionresultssa9.blob.core.windows.net", redirected.host)
+        self.assertFalse(redirected.has_header("Authorization"))
+        self.assertIsNone(redirected.get_header("Authorization"))
+        forwarded = " ".join(str(value) for _name, value in redirected.header_items())
+        self.assertNotIn(token, forwarded)
+        self.assertNotIn("secret-query", forwarded)
+
+    def test_redirect_to_unlisted_host_is_rejected(self):
+        beta = self.module()
+        token = "super-secret-token"
+        location = "https://evil.example/archive.zip?sig=secret-query"
+        with self.assertRaises(beta.Reject) as caught:
+            _scripted_responses(beta, [(302, [("Location", location)], b"")],
+                               lambda: beta.http_request("GET", self._artifact_url(), {
+                                   "Authorization": "Bearer " + token,
+                               }, timeout=5))
+        message = str(caught.exception)
+        self.assertEqual(message, "Artifact redirect host was rejected.")
+        self.assertNotIn("secret-query", message)
+        self.assertNotIn(token, message)
+        self.assertNotIn("evil.example", message)
+
+    def test_failed_pinned_download_names_status_and_host(self):
+        beta = self.module()
+        pin = {"sourceRepository": "lonefisher/tdesktop", "artifactId": 15689389672}
+        token = "super-secret-token"
+        env = {"TDESKTOP_ACTIONS_TOKEN": token, "PRODUCT_GITHUB_APP_TOKEN": "product-token"}
+        api_body = (
+            b'{"message":"Resource not accessible by integration",'
+            b'"documentation_url":"https://docs.github.com/rest","token":"super-secret-token"}'
+        )
+        with mock.patch.dict(os.environ, env):
+            with self.assertRaises(beta.Reject) as caught:
+                _scripted_responses(beta, [(403, [], api_body)], lambda: beta.download_artifact(pin))
+        message = str(caught.exception)
+        self.assertEqual(message, "Pinned artifact download failed (HTTP 403 from api.github.com).")
+        self.assertNotIn(token, message)
+        self.assertNotIn("documentation_url", message)
+        self.assertNotIn("docs.github.com", message)
+        self.assertNotIn("Resource not accessible", message)
+
+        location = "https://productionresultssa9.blob.core.windows.net/zip?sig=secret-query"
+        blob_body = b"<Error><Code>AuthenticationFailed</Code><Message>secret-query</Message></Error>"
+        with mock.patch.dict(os.environ, env):
+            with self.assertRaises(beta.Reject) as caught:
+                _scripted_responses(beta, [
+                    (302, [("Location", location)], b""),
+                    (400, [], blob_body),
+                ], lambda: beta.download_artifact(pin))
+        message = str(caught.exception)
+        self.assertEqual(
+            message,
+            "Pinned artifact download failed (HTTP 400 from productionresultssa9.blob.core.windows.net).",
+        )
+        self.assertNotIn("secret-query", message)
+        self.assertNotIn(token, message)
+        self.assertNotIn("AuthenticationFailed", message)
+        self.assertNotIn("?", message)

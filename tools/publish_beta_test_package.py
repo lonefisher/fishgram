@@ -351,17 +351,32 @@ def _redirect(request, fp, code, msg, headers, new_url):
     return redirected
 
 
+def _answered_host(*candidates: str) -> str:
+    # Hostname only. A redirect URL's query can carry the signed blob token.
+    for candidate in candidates:
+        if not isinstance(candidate, str) or not candidate:
+            continue
+        host = urlsplit(candidate).hostname if "://" in candidate else candidate
+        if host and re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host):
+            return host
+    return "unknown host"
+
+
 def http_request(method: str, url: str, headers: dict, timeout: int = 120):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname != "api.github.com" or parsed.port not in (None, 443):
         raise Reject("Beta provenance URL is outside the GitHub API.")
-    opener = build_opener()
-    opener.add_handler(type("Guard", (HTTPRedirectHandler,), {"redirect_request": staticmethod(_redirect)})())
+    # build_opener() already installs HTTPRedirectHandler. add_handler() leaves
+    # that default first when handler_order ties, so Guard never runs and
+    # Authorization is copied onto the blob host. Passing Guard here replaces it.
+    guard = type("Guard", (HTTPRedirectHandler,), {"redirect_request": staticmethod(_redirect)})()
+    opener = build_opener(guard)
     try:
         with opener.open(Request(url, headers=headers, method=method), timeout=timeout) as response:
-            return response.status, response.read()
+            final = response.geturl() if hasattr(response, "geturl") else getattr(response, "url", "")
+            return response.status, response.read(), _answered_host(final, parsed.hostname or "")
     except HTTPError as error:
-        return error.code, error.read()
+        return error.code, error.read(), _answered_host(getattr(error, "url", "") or "", parsed.hostname or "")
     except Reject:
         raise
     except (URLError, TimeoutError, OSError) as error:
@@ -377,7 +392,7 @@ def _token() -> str:
 
 
 def fetch_json(url: str, request=http_request) -> dict:
-    status, body = request("GET", url, {
+    status, body, *_host = request("GET", url, {
         "Accept": "application/vnd.github+json",
         "Authorization": "Bearer " + _token(),
         "User-Agent": "FishGram-beta-test-publisher",
@@ -429,14 +444,17 @@ def provenance_urls(pin: dict) -> tuple[str, str, str]:
 def download_artifact(pin: dict, request=http_request) -> bytes:
     url = (f"https://api.github.com/repos/{pin['sourceRepository']}/actions/artifacts/"
            f"{pin['artifactId']}/zip")
-    status, body = request("GET", url, {
+    result = request("GET", url, {
         "Accept": "application/vnd.github+json",
         "Authorization": "Bearer " + _token(),
         "User-Agent": "FishGram-beta-test-publisher",
         "X-GitHub-Api-Version": "2022-11-28",
     })
+    status, body = result[0], result[1]
+    host = _answered_host(result[2] if len(result) > 2 else "")
     if status != 200 or not isinstance(body, bytes):
-        raise Reject("Pinned artifact download failed.")
+        code = status if type(status) is int else "unknown"
+        raise Reject(f"Pinned artifact download failed (HTTP {code} from {host}).")
     return body
 
 
