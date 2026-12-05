@@ -220,6 +220,56 @@ class DataRecoveryTests(unittest.TestCase):
         recovery._snapshot_root(self.snapshots)
         self.assertEqual((self.snapshots / recovery.MARKER).read_bytes(), b'FishGram snapshots v1\n')
 
+    def test_validation_ignores_marker_stage_removed_by_a_peer(self):
+        self.snapshots.mkdir()
+        recovery._private_acl(self.snapshots)
+        stage = self.snapshots / ('.partial-' + 'ab' * 16)
+        stage.write_bytes(recovery.MARKER_CONTENT)
+        recovery._private_acl(stage)
+        real_read = recovery._snapshot_marker_data
+
+        def remove_peer_stage(path):
+            if path == stage and stage.exists():
+                stage.unlink()
+            return real_read(path)
+
+        with mock.patch.object(recovery, '_snapshot_marker_data', side_effect=remove_peer_stage):
+            self.assertFalse(recovery._validate_snapshot_root_entries(self.snapshots))
+        self.assertFalse(stage.exists())
+        recovery._snapshot_root(self.snapshots)
+        self.assertEqual((self.snapshots / recovery.MARKER).read_bytes(), recovery.MARKER_CONTENT)
+        self.assertEqual({path.name for path in self.snapshots.iterdir()}, {recovery.MARKER})
+
+    def test_private_tree_ignores_only_a_removed_marker_stage(self):
+        self.snapshots.mkdir()
+        recovery._private_acl(self.snapshots)
+        stage = self.snapshots / ('.partial-' + 'cd' * 16)
+        stage.write_bytes(recovery.MARKER_CONTENT)
+        notes = self.snapshots / 'notes.txt'
+        notes.write_bytes(b'user data')
+        real_lstat = Path.lstat
+
+        def raced(target):
+            def lstat(self, *args, **kwargs):
+                # lexists has already succeeded; the peer removes the file before lstat.
+                if self == target and os.path.lexists(self):
+                    self.unlink()
+                return real_lstat(self, *args, **kwargs)
+            return lstat
+
+        with mock.patch.object(Path, 'lstat', raced(stage)):
+            recovery._validate_private_entry(stage)
+            recovery._validate_private_entry(notes)
+        self.assertFalse(stage.exists())
+        self.assertEqual(notes.read_bytes(), b'user data')
+
+        stage.write_bytes(recovery.MARKER_CONTENT)
+        with mock.patch.object(Path, 'lstat', raced(notes)):
+            with self.assertRaises(FileNotFoundError):
+                recovery._validate_private_entry(notes)
+        self.assertEqual(stage.read_bytes(), recovery.MARKER_CONTENT)
+        self.assertFalse(notes.exists())
+
     def test_snapshot_marker_initialization_reparse_is_rejected_without_following(self):
         self.snapshots.mkdir()
         recovery._private_acl(self.snapshots)
