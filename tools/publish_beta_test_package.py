@@ -34,6 +34,7 @@ IMMUTABLE_TAGS = frozenset({
     "v7.3.3-r11-beta",
     "v7.3.5-r12-beta",
     "v7.4.2-r13-beta",
+    "v7.4.7-r12-beta",
 })
 REDIRECT_HOST_SUFFIXES = (".blob.core.windows.net",)
 REDIRECT_HOSTS = frozenset({
@@ -41,21 +42,21 @@ REDIRECT_HOSTS = frozenset({
     "release-assets.githubusercontent.com",
 })
 LOCK = {
-    "displayedVersion": "7.4.7-r12",
-    "version": "7.4.7-r12-beta",
-    "tag": "v7.4.7-r12-beta",
-    "asset": "FishGram-7.4.7-r12-beta-windows-x64.zip",
+    "displayedVersion": "7.4.7-r14",
+    "version": "7.4.7-r14-beta",
+    "tag": "v7.4.7-r14-beta",
+    "asset": "FishGram-7.4.7-r14-beta-windows-x64.zip",
     "sourceRepository": "lonefisher/tdesktop",
-    "sourceCommit": "3e1209c6bc1dfdcbb29c0d49fdf86421578bbd0c",
-    "headBranch": "cursor/fishgram-combined-test-af7d",
-    "pullRequest": 34,
+    "sourceCommit": "b44ac9326084f51d6812efe58cb9cf8328be1933",
+    "headBranch": "beta/rtx-integration-r14",
+    "pullRequest": 41,
     "workflow": ".github/workflows/fishgram-checks.yml",
     "event": "pull_request",
-    "runId": 47018402367,
+    "runId": 51781421388,
     "artifactName": "fishgram-windows-test",
-    "artifactId": 15689389672,
-    "artifactSize": 394830893,
-    "artifactSha256": "04fda36d111b66d3c455685aa3b83b19a024d0f43a9b3c86e4f923195987397c",
+    "artifactId": 17856823093,
+    "artifactSize": 394830942,
+    "artifactSha256": "f5f108e450ea714b711e755ec06906b0cf4ebaae3e63f221d55c774b8e83f49d",
     "wheelVersion": "0.2.0.0",
     "wheelSha256": "5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc",
     "nvngxVersion": "310.8.0.0",
@@ -74,18 +75,18 @@ LAUNCHER = (
     'if not exist "%~dp0FishGramData\\" mkdir "%~dp0FishGramData"\r\n'
     'start "" "%~dp0Telegram.exe" -workdir "%~dp0FishGramData"\r\n\r\n'
 )
-RELEASE_BODY = """这是测试包实际显示的 7.4.7-r12，不是已发布的 7.3.5-r12，也不代替正式版。这个测试版多了 RTX HDR、补帧、DLSS NR 和播放器底部四个开关。
+RELEASE_BODY = """FishGram 7.4.7-r14 Beta Test
 
-FishGram 7.4.7-r12 Beta Test
+本版调整 RTX HDR 呈现和设备探测，分离窗口显示比例和 VSR 放大尺寸，修复跳转与片尾重播崩溃，并调整补帧配对、调度及多项增强同时开启时的帧同步。
 
 这是测试身份预发布，不是产品候选。Telegram.exe 没有 Windows Authenticode。
 ngx\\nvngx_dlssnr.dll 必须是状态 Valid、主题为 NVIDIA 的签名，否则本入口不创建 Release。
 GitHub 上标为 pre-release，不会成为 Latest。正式 fishgram 包和正式非预发布 Release 不由本入口改动。
-已有标签 v7.3.5-r12-beta 保持不变。
+历史预发布和附件保持不变。
 
-程序包字节就是 tdesktop Actions run 47018402367 的 artifact fishgram-windows-test
-（提交 3e1209c6bc1dfdcbb29c0d49fdf86421578bbd0c，PR #34）。
-SHA-256 必须是 04fda36d111b66d3c455685aa3b83b19a024d0f43a9b3c86e4f923195987397c，大小 394830893。不一致则没有发布。
+程序包字节就是 tdesktop Actions run 51781421388 的 artifact fishgram-windows-test
+（提交 b44ac9326084f51d6812efe58cb9cf8328be1933，PR #41）。
+SHA-256 必须是 f5f108e450ea714b711e755ec06906b0cf4ebaae3e63f221d55c774b8e83f49d，大小 394830942。不一致则没有发布。
 
 便携用法：解压到新的可写目录，运行 Start-FishGram.cmd。账号和设置在旁边的 FishGramData。
 不要使用 %APPDATA%\\FishGram，不要把 Telegram.exe 拷进已安装的 fishgram 目录，也不要覆盖那份 FishGramData。
@@ -93,7 +94,7 @@ SHA-256 必须是 04fda36d111b66d3c455685aa3b83b19a024d0f43a9b3c86e4f92319598739
 Scoop 清单是单独的 fishgram-beta，安装目录和持久化数据都与 fishgram 分开：
 scoop install lonefisher/fishgram-beta
 scoop update fishgram-beta
-两个包不要同时安装。
+Scoop 版沿用原有 FishGramBetaData。更新前请退出 FishGram Beta。
 
 NVIDIA 运行库在 vfx\\ 和 ngx\\，许可在 vfx\\licenses\\，每个文件的哈希在 THIRD_PARTY_NVIDIA.txt。
 这些 DLL 不在 git 中。RTX 实机画质还没有验证。
@@ -680,10 +681,10 @@ def scoop_manifest(pin: dict | None = None) -> dict:
     pin = pin or load_pin(PUBLISHER_ROOT)
     version = pin["version"]
     exe = f"..\\{version}\\Telegram.exe"
-    arguments = "-workdir \"$persist_dir\\FishGramData\""
+    arguments = "-workdir \"$persist_dir\\FishGramBetaData\""
     return {
         "version": version,
-        "description": "FishGram beta test build with video enhancements (Windows 11 x64). Not the stable fishgram package.",
+        "description": "FishGram beta - unofficial Telegram Desktop client (Windows 11 x64 prerelease), installed separately from fishgram.",
         "homepage": "https://github.com/lonefisher/fishgram",
         "license": "GPL-3.0-only",
         "architecture": {
@@ -695,10 +696,12 @@ def scoop_manifest(pin: dict | None = None) -> dict:
         "pre_install": [
             "$appRoot = Split-Path $dir",
             "$stableRoot = Join-Path (Split-Path $appRoot) 'fishgram'",
-            "if (Test-Path -LiteralPath (Join-Path $stableRoot 'current')) { throw 'fishgram is already installed. fishgram-beta uses a separate directory and must not be installed beside it. This installer does not read or delete FishGramData.' }",
+            "if (Test-Path -LiteralPath (Join-Path $stableRoot 'current')) { Write-Host 'fishgram is also installed. fishgram-beta keeps its data in FishGramBetaData, separate from fishgram FishGramData.' }",
             "$running = Get-Process -Name Telegram -ErrorAction SilentlyContinue | Where-Object { $_.Path -and (Split-Path (Split-Path $_.Path)) -eq $appRoot }",
             "if ($running) { throw 'Exit FishGram Beta before upgrading or reinstalling it.' }",
-            "New-Item -ItemType Directory -Path (Join-Path $dir 'FishGramData') -Force | Out-Null",
+            "New-Item -ItemType Directory -Path (Join-Path $dir 'FishGramBetaData') -Force | Out-Null",
+            "$launcher = '@echo off' + \"`r`n\" + 'start \"\" \"%~dp0..\\' + $version + '\\Telegram.exe\" -workdir \"%~dp0FishGramBetaData\" %*'",
+            "Set-Content -LiteralPath (Join-Path $dir 'Start-FishGram.cmd') -Value $launcher -Encoding Ascii",
         ],
         "post_install": [
             "$program = (Join-Path $original_dir 'Telegram.exe').Replace('\\', '/')",
@@ -707,33 +710,31 @@ def scoop_manifest(pin: dict | None = None) -> dict:
             "[IO.File]::WriteAllText((Join-Path $markers 'scoop'), $program, [Text.UTF8Encoding]::new($false))",
         ],
         "bin": [[exe, "fishgram-beta", arguments]],
-        "shortcuts": [[exe, "FishGram Beta", arguments]],
-        "persist": "FishGramData",
+        "shortcuts": [[exe, "Fishgram Beta", arguments]],
+        "persist": "FishGramBetaData",
         "checkver": {
             "url": f"https://api.github.com/repos/{PRODUCT_REPOSITORY}/releases",
-            "jsonpath": "$[?(@.prerelease == true && @.draft == false)].tag_name",
             "regex": r"v([\d.]+-r\d+-beta)",
         },
         "autoupdate": {
             "bin": [["..\\$version\\Telegram.exe", "fishgram-beta", arguments]],
-            "shortcuts": [["..\\$version\\Telegram.exe", "FishGram Beta", arguments]],
+            "shortcuts": [["..\\$version\\Telegram.exe", "Fishgram Beta", arguments]],
             "architecture": {
                 "64bit": {
                     "url": f"https://github.com/{PRODUCT_REPOSITORY}/releases/download/v$version/FishGram-$version-windows-x64.zip",
                     "hash": {
                         "url": f"https://github.com/{PRODUCT_REPOSITORY}/releases/download/v$version/SHA256SUMS",
-                        "regex": r"([a-f0-9]{64})\s+FishGram-$version-windows-x64\.zip",
+                        "regex": r"$sha256\s+$basename",
                     },
                 }
             },
         },
         "notes": [
-            "Beta test build from tdesktop 3e1209c6bc1d (PR 34). Not a product candidate and not a stable release.",
-            "Do not install beside fishgram. This package has its own directory and its own FishGramData. The installer does not read or delete either package's account data.",
-            "Run fishgram-beta or the FishGram Beta shortcut. A portable unzip runs Start-FishGram.cmd and keeps FishGramData beside Telegram.exe.",
-            "Update with scoop update fishgram-beta. The client's built-in updater is disabled for this Scoop install.",
-            "NVIDIA files stay in vfx and ngx next to Telegram.exe. RTX picture quality has not been confirmed on hardware.",
-            "This test identity uses public Telegram API id 611335, a separate session from installed FishGram.",
+            "Prerelease package, separate from fishgram. Run 'fishgram-beta' or use the Fishgram Beta shortcut.",
+            "Accounts and settings persist in FishGramBetaData, not in fishgram's FishGramData.",
+            "This package can be installed while Scoop's fishgram is already installed. It does not modify that installation, its shortcuts, shims, or FishGramData.",
+            "Update with 'scoop update fishgram-beta'. The client's built-in updater is disabled for this installation.",
+            "Launchers pass -workdir to the persisted FishGramBetaData directory. FishGramData shipped in the archive is not the persisted profile.",
         ],
     }
 
@@ -744,21 +745,22 @@ def validate_scoop_manifest(manifest: dict, pin: dict) -> None:
     arch = manifest.get("architecture", {}).get("64bit", {})
     if manifest.get("version") != version or arch.get("url") != url or arch.get("hash") != pin["artifactSha256"]:
         raise Reject("Scoop manifest URL, version, or hash does not match the pinned beta asset.")
-    if manifest.get("persist") != "FishGramData":
-        raise Reject("Scoop beta manifest must persist only FishGramData.")
+    if manifest.get("persist") != "FishGramBetaData":
+        raise Reject("Scoop beta manifest must persist only FishGramBetaData.")
     blob = json.dumps(manifest, ensure_ascii=False)
     for banned in ("Remove-Item", "rmdir", "Clear-Item", "del ", "Format-"):
         if banned in blob:
             raise Reject("Scoop beta manifest must not delete data.")
     if OFFICIAL_ASSET_RE.fullmatch(pin["asset"]) or "FishGram-7.4.7-r14-windows-x64.zip" in blob:
         raise Reject("Scoop beta manifest points at the official package name.")
-    bin_entry = manifest.get("bin", [[]])[0]
-    shortcut = manifest.get("shortcuts", [[]])[0]
-    if (len(bin_entry) < 2 or bin_entry[1] != "fishgram-beta" or "current" in bin_entry[0]
-            or not bin_entry[0].endswith("\\Telegram.exe") or "-workdir" not in bin_entry[2]):
-        raise Reject("Scoop beta command must be fishgram-beta and must launch the versioned executable.")
-    if shortcut[1] == "Fishgram" or "fishgram-beta" not in blob or "Join-Path (Split-Path $appRoot) 'fishgram'" not in blob:
-        raise Reject("Scoop beta manifest must refuse an existing fishgram install and use a distinct shortcut.")
+    arguments = '-workdir "$persist_dir\\FishGramBetaData"'
+    for section, target in ((manifest, version), (manifest.get("autoupdate", {}), "$version")):
+        exe = f"..\\{target}\\Telegram.exe"
+        if (section.get("bin") != [[exe, "fishgram-beta", arguments]]
+                or section.get("shortcuts") != [[exe, "Fishgram Beta", arguments]]):
+            raise Reject("Scoop beta launchers must use the versioned executable and FishGramBetaData.")
+    if manifest.get("pre_install") != scoop_manifest(pin)["pre_install"]:
+        raise Reject("Scoop beta must preserve the running-client guard and isolated launcher.")
     regex = manifest.get("checkver", {}).get("regex")
     if regex != r"v([\d.]+-r\d+-beta)":
         raise Reject("Scoop beta checkver must capture the -beta version so it does not use the official asset name.")
