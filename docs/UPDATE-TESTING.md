@@ -1,5 +1,11 @@
 # 更新系统开发验证
 
+## 7.4.7-r14 Scoop Beta
+
+在父仓库执行 `./tools/test-update-policy.ps1`，验证固定源码强制关闭客户端自动更新、配方与产品候选均不包含 Updater，并检查工作流不再调用旧签名链路。执行 `python tools/publish_beta_test_package.py check-pin` 验证 Beta 锁定信息和 Scoop 入口。发行与数据目录规则见[公开发行](BETA-RELEASE.md)。
+
+tdesktop [fe068ab7](https://github.com/lonefisher/tdesktop/commit/fe068ab73a96bf610b875dc1747581d78fb5a352) 已删除内置更新器及其策略、事务和验签测试。下文对应历史源码，不能把这些原生测试计入当前版本的通过项。
+
 ## 2026-10-17 发布与快照修复验证
 
 固定父提交 `e2e4623d068a1bab36bd9e09439766c34a9b4739`，Python 3.13.16、独立私有 TEMP 和已有编译的快照/Packer/包验证器夹具：完整回归 366 项通过，零跳过，退出码 0，耗时 229.044 秒。覆盖发行前源码合入检查、创建 Release 后产品标签核对，以及 Python 快照与恢复对中断暂存目录的处理。
