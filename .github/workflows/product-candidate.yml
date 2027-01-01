@@ -11,6 +11,7 @@ on:
       - config/license-sources.json
       - .github/workflows/product-candidate.yml
       - tools/build-telegram.ps1
+      - tools/stage-portable-nvidia.ps1
       - tools/common.ps1
       - tools/memory-diagnostics.ps1
       - tools/prepare-dependencies.ps1
@@ -57,6 +58,9 @@ jobs:
           if ($LASTEXITCODE) { throw 'Reviewed checkout was rejected.' }
           python tools/release_gate.py check-private-workspace --root .
           if ($LASTEXITCODE) { throw 'Private workspace material was rejected.' }
+      - name: Stage portable NVIDIA components before product credentials
+        shell: pwsh
+        run: ./tools/stage-portable-nvidia.ps1
       - name: Exact dependency cache identity
         id: key
         shell: pwsh

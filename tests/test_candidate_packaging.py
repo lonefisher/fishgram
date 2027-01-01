@@ -1,6 +1,7 @@
 """Exercise the workflow's real packager with pinned temporary Git inputs."""
 import importlib.util
 import json
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -166,6 +167,116 @@ class CandidatePackagingTests(unittest.TestCase):
         approved = self.git(self.root, 'rev-parse', 'HEAD')
         with self.assertRaisesRegex(gate.GateError, 'ancestor'):
             gate.check_pins(self.root, approved, candidate)
+
+    def stage_nvidia(self):
+        folder = self.build.parent / 'portable-nvidia'
+        for name in gate.NVIDIA_FILES:
+            file = folder / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(('fixture ' + name).encode())
+        self.recipe['portableNvidia'] = {n: self.entry(folder / n) for n in gate.NVIDIA_FILES}
+        self.pin_baseline(self.recipe['upstreamCommit'])
+        return folder
+
+    def test_portable_pins_and_notice_match_source_downloader(self):
+        root = Path(__file__).resolve().parents[1]
+        recipe = json.loads((root / 'fishgram.json').read_text())
+        self.assertEqual(set(recipe['portableModules']), gate.MODULE_FILES)
+        files = recipe['portableNvidia']
+        self.assertEqual(set(files), gate.NVIDIA_FILES)
+        inputs = runpy.run_path(str(root / 'tdesktop/.github/scripts/stage_nvidia_test_runtimes.py'))
+        self.assertEqual({f'vfx/{name}' for name in inputs['VFX_DLLS']},
+                         {name for name in files if name.startswith('vfx/') and name.endswith('.dll')})
+        self.assertEqual(inputs['NR_SHA256'].lower(), files['ngx/nvngx_dlssnr.dll']['sha256'])
+        notice = gate._nvidia_notice(files).decode('ascii')
+        for key in ('WHEEL_URL', 'WHEEL_SHA256', 'NR_URL', 'NR_INNER', 'NR_VERSION'):
+            self.assertIn(inputs[key], notice)
+
+    def test_portable_modules_are_bound_to_the_build_record(self):
+        self.recipe['portableModules'] = sorted(gate.MODULE_FILES)
+        self.pin_baseline(self.recipe['upstreamCommit'])
+        with self.assertRaisesRegex(gate.GateError, 'modules differ'):
+            self.package()
+        for name in gate.MODULE_FILES:
+            file = self.build / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(name.encode())
+        self.record['portableModules'] = {n: self.entry(self.build / n) for n in gate.MODULE_FILES}
+        helper = self.build / 'modules/x64/TelegramWidgetHelper.exe'
+        original = helper.read_bytes()
+        helper.write_bytes(b'other build')
+        with self.assertRaisesRegex(gate.GateError, 'recorded bytes'):
+            self.package()
+        helper.write_bytes(original)
+        (helper.parent / 'foreign.exe').write_bytes(b'unapproved')
+        self.stage_nvidia()
+        manifest = self.package()
+        archive = self.output / manifest['archive']['name']
+        gate.verify_package(manifest, archive)
+        self.assertEqual(manifest['portableModules'], self.record['portableModules'])
+        with zipfile.ZipFile(archive) as z:
+            self.assertNotIn('modules/x64/foreign.exe', z.namelist())
+            for name in gate.MODULE_FILES:
+                self.assertEqual(z.read(name), (self.build / name).read_bytes())
+        self.assertEqual(gate.extract_payload(manifest, archive, self.base / 'compiled'), ['Telegram.exe'])
+
+    def test_rehashed_archive_cannot_replace_a_runtime_or_its_notice(self):
+        self.stage_nvidia()
+        manifest = self.package()
+        archive = self.output / manifest['archive']['name']
+        with zipfile.ZipFile(archive) as z:
+            files = {name: z.read(name) for name in z.namelist()}
+        for changed in ('vfx/NVCVImage.dll', gate.NVIDIA_NOTICE):
+            with zipfile.ZipFile(archive, 'w') as z:
+                for name, data in files.items():
+                    z.writestr(name, b'changed' if name == changed else data)
+            manifest['archive'].update(self.entry(archive))
+            with self.assertRaisesRegex(gate.GateError, 'notice|recorded bytes'):
+                gate.verify_package(manifest, archive)
+
+    def test_portable_nvidia_files_bound_separately_from_compiled_programs(self):
+        stage = self.stage_nvidia()
+        (stage / 'unexpected.dll').write_bytes(b'not approved')
+        (stage / gate.NVIDIA_NOTICE).write_bytes(b'test-only notice')
+        manifest = self.package()
+        gate.check_pins(self.root, self.record['parentCommit'], manifest)
+        archive = self.output / manifest['archive']['name']
+        gate.verify_package(manifest, archive)
+        self.assertEqual(manifest['files'], self.record['files'])
+        self.assertEqual(manifest['portableNvidia'], self.recipe['portableNvidia'])
+        with zipfile.ZipFile(archive) as z:
+            notice = z.read(gate.NVIDIA_NOTICE).decode('ascii')
+            self.assertNotIn('test-only notice', notice)
+            self.assertNotIn('unexpected.dll', z.namelist())
+            for name, entry in manifest['portableNvidia'].items():
+                self.assertEqual(z.read(name), (stage / name).read_bytes())
+                self.assertIn(entry['sha256'] + '  ' + name.replace('/', '\\'), notice)
+        self.assertEqual(gate.extract_payload(manifest, archive, self.base / 'compiled'), ['Telegram.exe'])
+        with self.assertRaisesRegex(gate.GateError, 'compiled payload'):
+            gate.verify_package(dict(manifest, files={**manifest['files'], **manifest['portableNvidia']}), archive)
+        changed = dict(manifest, portableNvidia=dict(manifest['portableNvidia']))
+        changed['portableNvidia']['ngx/nvngx_dlssnr.dll'] = self.entry(self.build / 'Telegram.exe')
+        with self.assertRaisesRegex(gate.GateError, 'reviewed recipe'):
+            gate.validate_manifest(changed, self.recipe)
+        with self.assertRaisesRegex(gate.GateError, 'notice|recorded bytes'):
+            gate.verify_package(changed, archive)
+        for name in ('vfx/../Telegram.exe', 'vfx/extra.dll'):
+            with self.assertRaisesRegex(gate.GateError, 'exact runtime'):
+                gate.verify_package(dict(manifest, portableNvidia={name: {}}), archive)
+
+    def test_changed_runtime_and_missing_license_stop_packaging(self):
+        stage = self.stage_nvidia()
+        dll = stage / 'vfx/NVVideoEffects.dll'
+        original = dll.read_bytes()
+        dll.write_bytes(b'x' * len(original))
+        with self.assertRaisesRegex(gate.GateError, 'recorded bytes'):
+            self.package()
+        self.assertFalse(self.output.exists())
+        dll.write_bytes(original)
+        (stage / 'vfx/licenses/THIRD_PARTY.md').unlink()
+        with self.assertRaisesRegex(gate.GateError, 'missing'):
+            self.package()
+        self.assertFalse(self.output.exists())
 
     def test_protected_candidate_keeps_recipe_flag_and_binds_actual_zip(self):
         manifest = self.package()

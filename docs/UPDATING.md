@@ -75,14 +75,14 @@ python -B -m unittest discover -s tests -p 'test_dependency_cache_*.py' -v
 每天的机器人只创建候选。先核实官方稳定 tag，再审查源码 PR 及工具链变化。冲突停止并保留冲突文件记录，人工解决；不强制覆盖搜索、品牌或更新实现。重复检测复用既有记录。
 
 ```powershell
-$officialTag = 'v7.3.3' # 填写已核实的目标稳定 tag。
+$officialTag = 'v7.6.0' # 填写已核实的目标稳定 tag。
 git -C tdesktop fetch --no-tags https://github.com/telegramdesktop/tdesktop.git "refs/tags/$officialTag"
 # 从 custom/main 的临时分支合入已核实的官方 tag。
 git -C tdesktop submodule sync --recursive
 git -C tdesktop submodule update --init --recursive --checkout
 ```
 
-当前 Windows x64 配方跟随官方 7.4.4 使用 Qt 6.11.2，MSVC 14.44、SDK 26100 保持。当前配方不构建 Updater，也不生成更新包。Qt 主版本切换后重新准备依赖并构建客户端；依赖缓存按新配方生成，旧 Qt 5 的构建记录保留其原工具链。
+当前 Windows x64 配方跟随官方 7.6.0 使用 Qt 6.12.1，保持 MSVC 14.44、SDK 26100。源码准备脚本固定 Rust 1.96.1，使用固定版本的 desktop-app/patches 中的 Cargo.lock 构建 tdesktop_rust。新的 Qt 和准备脚本会改变依赖缓存键。当前配方不构建 Updater，也不生成更新包。
 
 变更工具链须修改配方及缓存键并验证。源码 PR 先合并，再更新父指针、重新验证父 PR，最后合入。已有父仓库同步前保存两层本地修改；然后执行递归 sync/update。源码及父仓库标签对应同一构建输入，发布后不可覆盖。
 
@@ -99,6 +99,10 @@ git -C tdesktop submodule update --init --recursive --checkout
 ```
 
 PR 编译使用显式 `-TestIdentity`。这种产物不能进入产品候选，也不能改标签后当成正式 Release。唯一的公开例外是 [beta 测试通道](BETA-RELEASE.md#beta-测试通道)里 pin 住的那一个测试包，而且它必须标成 prerelease。产品身份只在受保护候选构建中开放。所有可能含 API 配置的编译目录、缓存和日志均为私有；CI 不上传它们。
+
+从 7.6.0-r15 起，Windows PR 与产品候选均在编译前运行 `tools/stage-portable-nvidia.ps1`。它调用固定源码的下载脚本，从 NVIDIA VFX 0.2.0.0 wheel 取帧生成组件及五份许可，从 Veyra 2.2.1 的指定路径只取 DLSS NR 310.8.0.0。按 `portableNvidia` 核对大小和 SHA-256，要求六个 DLL 的 NVIDIA Corporation 签名有效。产品构建在这一步之后才读取应用身份。打包时再次校验文件，生成含来源和哈希的 `THIRD_PARTY_NVIDIA.txt`。另按 `portableModules` 从同次编译的 Release 目录取小组件助手与 ANGLE 所需的 D3D 编译器，核对后者与固定的 cmake 子模块一致。
+
+在新的可写目录验证候选时，保留 `Telegram.exe` 旁的 `modules`、`vfx` 和 `ngx`，不要设置 `FISHGRAM_VFX_RUNTIME` 或 `FISHGRAM_NGX_RUNTIME`。帧生成需要微软 VC++ x64 运行库以及 NVIDIA 驱动提供的 `nvcuda.dll`。用支持的显卡和驱动实测帧生成、VSR、降噪和 HDR，复查移动鼠标、控件遮罩、点击、拖动和快进。托管编译与文件校验无法代替这些实测。
 
 Windows 本机构建宜使用较短的工作区与构建目录路径。`git core.longpaths=true` 只解决 Git 文件操作，不能保证 MSVC 可写入超过 260 字符的对象路径。若出现 `C1083`、编译器生成文件名为空及 `Invalid argument`，先核对实际 `/Fo` 输出路径；本机已用同一编译命令仅缩短 `/Fo` 输出的对照确认过这一原因。`CMAKE_OBJECT_PATH_MAX` 无法缩短固定的目标目录层级，不能单凭设置它判定问题解决。已有构建应先核对 `CMAKE_HOME_DIRECTORY`、对象与链接记录及程序哈希，避免混淆不同构建目录；不要删除原构建、运行目录或账户数据来尝试修复。短路径目录链接只作本机临时诊断，须核对目标且不进入公开仓库；这类本机结果不替代云端候选验收。
 

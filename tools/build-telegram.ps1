@@ -93,6 +93,24 @@ try {
         }
     }
     if (-not $record.files.Contains('Telegram.exe')) { throw 'Build output is missing the client.' }
+    $client = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $build 'Release/Telegram.exe'))
+    if ($client.FileVersion -cne $record.version -or $client.ProductVersion -cne $record.version) {
+        throw 'The compiled client version differs from the reviewed recipe.'
+    }
+    # Keep the widget helper paired with its client and ANGLE with the pinned
+    # toolkit. Do not recursively copy the build's modules directory.
+    $record.portableModules = [ordered]@{}
+    foreach ($name in $recipe.portableModules) {
+        $file = Get-Item -LiteralPath (Join-Path $build "Release/$name") -ErrorAction Stop
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($name -eq 'modules/x64/d3d/d3dcompiler_47.dll') {
+            $pinned = Join-Path $source "cmake/win_directx_helper/$name"
+            if ($hash -ne (Get-FileHash -LiteralPath $pinned -Algorithm SHA256).Hash) {
+                throw 'The ANGLE compiler differs from the pinned toolkit.'
+            }
+        }
+        $record.portableModules[$name] = @{ size = $file.Length; sha256 = $hash }
+    }
     $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $build 'build-record.json') -Encoding utf8
     Write-Output ('Built internal candidate ' + $record.version + ' (' + $identity + ' identity).')
 } finally {

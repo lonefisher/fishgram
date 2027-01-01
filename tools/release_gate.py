@@ -32,6 +32,20 @@ STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 SUBMODULE_LINE = re.compile(r"^ [a-f0-9]{40} \S+( .+)?$")
 VERSION = re.compile(r"^(\d+\.\d+\.\d+)-r(\d+)$")
 PACKAGE_DOCS = {"LICENSE", "LEGAL", "Start-FishGram.cmd", "README.txt", "build-manifest.json"}
+# Portable-only dependencies. Compiled payloads and updater inputs stay flat.
+MODULE_FILES = frozenset({
+    "modules/x64/TelegramWidgetHelper.exe", "modules/x64/d3d/d3dcompiler_47.dll",
+})
+NVIDIA_FILES = frozenset({
+    "ngx/nvngx_dlssnr.dll",
+    "vfx/NVCVImage.dll", "vfx/NVVideoEffects.dll", "vfx/nvVFXVideoFrameGeneration.dll",
+    "vfx/cudart64_12.dll", "vfx/nvngxruntime.dll",
+    "vfx/licenses/NVIDIA-Open-Model-License-Agreements-24-10-2025.pdf",
+    "vfx/licenses/NVIDIA-Software-License-Agreement-2025.05.05.pdf",
+    "vfx/licenses/product-specific-terms-for-nvidia-ai-products-2025.05.05.pdf",
+    "vfx/licenses/ThirdPartyLicenses_VFX_SDK.txt", "vfx/licenses/THIRD_PARTY.md",
+})
+NVIDIA_NOTICE = "THIRD_PARTY_NVIDIA.txt"
 REQUIRED_CHECKS = (
     "searchEightAcceptance",
     "updaterFullMatrix",
@@ -92,6 +106,36 @@ def _file_entry(entry, label):
     return entry
 
 
+def _portable_entries(record, field, expected):
+    if field not in record:
+        return {}
+    entries = record[field]
+    if not isinstance(entries, dict) or set(entries) != expected:
+        raise GateError(field + " must match the exact runtime and license list.")
+    for name, entry in entries.items():
+        _file_entry(entry, name)
+    return entries
+
+
+def _nvidia_notice(entries):
+    lines = [
+        "FishGram portable NVIDIA components. See vfx\\licenses\\ for VFX licenses.",
+        "Keep vfx and ngx next to Telegram.exe. Use a supported NVIDIA GPU and driver.",
+        "Frame generation requires the x64 Microsoft Visual C++ runtime and the driver's nvcuda.dll.",
+        "", "VFX source",
+        "https://pypi.nvidia.com/nvidia-vfx/nvidia_vfx-0.2.0.0-cp311-cp311-win_amd64.whl",
+        "Wheel SHA256 5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc",
+        "", "DLSS NR source",
+        "https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.1/Veyra-2.2.1-NVIDIA-win64-portable.zip",
+        "Veyra-2.2.1-NVIDIA-win64-portable/versions/2.2.1/runtime/experimental/nr-original/nvngx_dlssnr.dll",
+        "nvngx_dlssnr.dll version 310.8.0.0",
+        "", "SHA256",
+    ]
+    for name in sorted(entries):
+        lines.append(entries[name]["sha256"] + "  " + name.replace("/", "\\"))
+    return ("\r\n".join(lines) + "\r\n").encode("ascii")
+
+
 def _recipe_at(root, commit=None):
     if commit is None:
         data = (Path(root) / "fishgram.json").read_text(encoding="utf-8-sig")
@@ -130,7 +174,15 @@ def validate_manifest(manifest, recipe=None):
     base, update = _update_version(upstream, revision)
     if manifest.get("updateVersion") != update:
         raise GateError("Manifest update version does not match the pinned recipe version.")
+    runtime = _portable_entries(manifest, "portableNvidia", NVIDIA_FILES)
+    modules = _portable_entries(manifest, "portableModules", MODULE_FILES)
     if recipe is not None:
+        module_names = recipe.get("portableModules", [])
+        if (not isinstance(module_names, list) or len(module_names) != len(modules)
+                or any(name not in module_names for name in modules)):
+            raise GateError("Portable modules differ from the reviewed recipe.")
+        if runtime != _portable_entries(recipe, "portableNvidia", NVIDIA_FILES):
+            raise GateError("Portable NVIDIA files differ from the reviewed recipe.")
         if any(manifest.get(field) != recipe[field]
                for field in ("upstreamCommit", "upstreamTag", "upstreamVersion")):
             raise GateError("Manifest official baseline differs from the reviewed recipe.")
@@ -316,7 +368,13 @@ def package_candidate(root, record_path, output):
     payload_names = set(recipe["payloadFiles"]) | set(recipe["payloadDlls"])
     if "Updater.exe" in payload_names or "Updater.exe" in (record.get("files") or {}):
         raise GateError("Updater.exe is not part of the FishGram package.")
+    runtime = _portable_entries(recipe, "portableNvidia", NVIDIA_FILES)
+    modules = _portable_entries(record, "portableModules", MODULE_FILES)
+    companions = {"portableNvidia": runtime} if runtime else {}
+    if modules:
+        companions["portableModules"] = modules
     validate_manifest({
+        **companions,
         "schema": 1, "product": "FishGram", "version": record["version"],
         "upstreamCommit": recipe["upstreamCommit"], "upstreamTag": recipe["upstreamTag"],
         "upstreamVersion": recipe["upstreamVersion"],
@@ -333,11 +391,10 @@ def package_candidate(root, record_path, output):
     }, recipe)
     _check_upstream_ancestry(root, recipe["upstreamCommit"], record["sourceCommit"])
     build = root / "build-modified" / "Release"
-    for name in payload_names:
-        _safe_base(name, "Payload name")
-        path = build / name
+    runtime_root = root / "build-modified" / "portable-nvidia"
+    for name, entry in {**record["files"], **modules, **runtime}.items():
+        path = (runtime_root if name in runtime else build) / name
         _plain_build_path(root, path)
-        entry = record["files"][name]
         if not path.is_file() or path.stat().st_size != entry["size"] or sha256_file(path) != entry["sha256"]:
             raise GateError("Build output differs from recorded bytes: " + name)
     if output.exists() or output.is_relative_to(root):
@@ -346,6 +403,7 @@ def package_candidate(root, record_path, output):
     version = record["version"]
     archive_path = output / f"FishGram-{version}-{recipe['platform']}-candidate.zip"
     manifest = {
+        **companions,
         "schema": 1, "product": "FishGram", "version": version,
         "upstreamCommit": recipe["upstreamCommit"], "upstreamTag": recipe["upstreamTag"],
         "upstreamVersion": recipe["upstreamVersion"],
@@ -360,14 +418,20 @@ def package_candidate(root, record_path, output):
     }
     try:
         with zipfile.ZipFile(archive_path, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
-            for name in sorted(payload_names):
+            for name in sorted(payload_names | modules.keys()):
                 bundle.write(build / name, name)
+            if runtime:
+                for name in sorted(runtime):
+                    bundle.write(runtime_root / name, name)
+                bundle.writestr(NVIDIA_NOTICE, _nvidia_notice(runtime))
             bundle.write(source / "LICENSE", "LICENSE")
             bundle.write(source / "LEGAL", "LEGAL")
             bundle.writestr("Start-FishGram.cmd", '@echo off\r\nsetlocal\r\nif not exist "%~dp0FishGramData" mkdir "%~dp0FishGramData"\r\nstart "" "%~dp0Telegram.exe" -workdir "%~dp0FishGramData"\r\n')
             bundle.writestr("README.txt", "FishGram portable package for Windows 11 x64. This package has no in-app updater; install updates with Scoop. The Windows executable is not Windows Authenticode-signed. Check the FishGram release page for this package's acceptance status and known limitations.\r\n")
             bundle.writestr("build-manifest.json", json.dumps(manifest, indent=2) + "\n")
         manifest["archive"] = {"name": archive_path.name, "sha256": sha256_file(archive_path), "size": archive_path.stat().st_size}
+        if runtime or modules:
+            verify_package(manifest, archive_path)
         (output / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     except Exception:
         for item in output.iterdir():
@@ -410,14 +474,22 @@ def verify_package(manifest, package):
         raise GateError("Candidate archive name does not match the manifest.")
     if package.stat().st_size != archive["size"] or sha256_file(package) != archive["sha256"]:
         raise GateError("Candidate archive bytes differ from the recorded candidate.")
+    runtime = _portable_entries(manifest, "portableNvidia", NVIDIA_FILES)
+    modules = _portable_entries(manifest, "portableModules", MODULE_FILES)
     expected = set(manifest["files"]) | PACKAGE_DOCS
+    if expected.intersection(NVIDIA_FILES | MODULE_FILES | {NVIDIA_NOTICE}):
+        raise GateError("Portable components cannot be compiled payload entries.")
+    expected.update(modules)
+    nested_files = runtime.keys() | modules.keys()
+    if runtime:
+        expected |= NVIDIA_FILES | {NVIDIA_NOTICE}
     with zipfile.ZipFile(package) as bundle:
         names = [info.filename for info in bundle.infolist() if not info.is_dir()]
         if len(names) != len(set(names)):
             raise GateError("Candidate archive contains duplicate entries.")
         for info in bundle.infolist():
             name = info.filename
-            if name != Path(name).name or "\\" in name or ":" in name or ".." in name:
+            if (name not in nested_files and name != Path(name).name) or "\\" in name or ":" in name or ".." in name:
                 raise GateError("Candidate archive contains an unsafe entry: " + name)
             if info.flag_bits & 0x1:
                 raise GateError("Candidate archive must not contain encrypted entries.")
@@ -426,7 +498,9 @@ def verify_package(manifest, package):
                 raise GateError("Candidate archive contains a link or special file: " + name)
         if set(names) != expected:
             raise GateError("Candidate archive content differs from the approved payload list.")
-        for name, entry in manifest["files"].items():
+        if runtime and bundle.read(NVIDIA_NOTICE) != _nvidia_notice(runtime):
+            raise GateError("Portable NVIDIA notice differs from the pinned components.")
+        for name, entry in {**manifest["files"], **modules, **runtime}.items():
             with bundle.open(name) as stream:
                 digest = hashlib.sha256()
                 size = 0
