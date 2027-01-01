@@ -33,17 +33,43 @@ class ProductBuildTargetTests(unittest.TestCase):
         self.assertIn('if (-not $ProductCandidate -and $autoUpdate)', target_block)
         self.assertNotIn("+= 'Packer'", target_block)
 
-    def test_recipe_is_v747_r14_without_updater_payload(self):
+    def test_recipe_is_v760_r15_without_updater_payload(self):
         recipe = json.loads((ROOT / 'fishgram.json').read_text(encoding='utf-8-sig'))
-        self.assertEqual(recipe['upstreamTag'], 'v7.4.7')
-        self.assertEqual(recipe['upstreamVersion'], '7.4.7')
-        self.assertEqual(recipe['upstreamCommit'], '85d55638476185e9af32aac888371ef9da06cfb9')
-        self.assertEqual(recipe['qt'], '6.12.0')
-        self.assertEqual(recipe['revision'], 14)
+        self.assertEqual(recipe['upstreamTag'], 'v7.6.0')
+        self.assertEqual(recipe['upstreamVersion'], '7.6.0')
+        self.assertEqual(recipe['upstreamCommit'], '9c7a5c6e2981217889822d18931b10a25316fadd')
+        version = (ROOT / 'tdesktop/Telegram/build/version').read_text()
+        fields = dict(line.split(maxsplit=1) for line in version.splitlines() if line.strip())
+        self.assertEqual(recipe['upstreamVersion'], fields['AppVersionStr'])
+        self.assertEqual(recipe['upstreamVersion'], fields['AppVersionOriginal'])
+        self.assertIn("os.environ['QT'] = '" + recipe['qt'] + "'",
+                      (ROOT / 'tdesktop/Telegram/build/qt_version.py').read_text())
+        self.assertEqual(recipe['qt'], '6.12.1')
+        self.assertEqual(recipe['revision'], 15)
+        self.assertFalse(recipe['releaseReady'])
         self.assertFalse(recipe['autoUpdate'])
         self.assertEqual(recipe['payloadFiles'], ['Telegram.exe'])
         self.assertNotIn('Updater.exe', recipe['payloadFiles'])
         self.assertEqual(recipe['product'], 'FishGram')
+
+    def test_portable_nvidia_staging_is_checked_on_the_pr_and_before_product_credentials(self):
+        recipe = json.loads((ROOT / 'fishgram.json').read_text())
+        files = recipe['portableNvidia']
+        self.assertEqual(len([n for n in files if n.startswith('vfx/licenses/')]), 5)
+        self.assertEqual(len([n for n in files if n.endswith('.dll')]), 6)
+        self.assertIn('ngx/nvngx_dlssnr.dll', files)
+        step = 'run: ./tools/stage-portable-nvidia.ps1'
+        candidate = (ROOT / '.github/workflows/product-candidate.yml').read_text()
+        self.assertLess(candidate.index('check-private-workspace'), candidate.index(step))
+        self.assertLess(candidate.index(step), candidate.index('secrets.'))
+        cloud = (ROOT / '.github/workflows/cloud-build.yml').read_text()
+        self.assertLess(cloud.index(step), cloud.index('./tools/build-telegram.ps1 -TestIdentity'))
+        check = (ROOT / 'tools/stage-portable-nvidia.ps1').read_text()
+        self.assertIn('stage_nvidia_test_runtimes.py', check)
+        self.assertLess(check.index('Get-FileHash'), check.index('Get-AuthenticodeSignature'))
+        self.assertIn("Status -ne 'Valid'", check)
+        self.assertIn("NVIDIA Corporation", check)
+        self.assertIn("310.8.0.0", check)
 
     def test_build_workflows_do_not_run_update_package_signing_or_manifest_steps(self):
         cloud = (ROOT / '.github/workflows/cloud-build.yml').read_text(encoding='utf-8')

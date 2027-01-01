@@ -31,13 +31,20 @@ class BetaTests(unittest.TestCase):
     def test_portable_override_preserves_program_bytes(self):
         beta = self.module()
         source = io.BytesIO()
+        companions = ('modules/x64/TelegramWidgetHelper.exe', 'modules/x64/d3d/d3dcompiler_47.dll',
+                      'ngx/nvngx_dlssnr.dll', 'vfx/NVVideoEffects.dll',
+                      'vfx/licenses/THIRD_PARTY.md', 'THIRD_PARTY_NVIDIA.txt')
         with zipfile.ZipFile(source, 'w') as z:
             z.writestr('Telegram.exe', b'exact candidate')
             z.writestr('README.txt', b'old')
+            for name in companions:
+                z.writestr(name, name.encode())
         result = beta.portable_package(source.getvalue(), '7.3.5-r12', readme_override=beta.README.encode())
         with zipfile.ZipFile(io.BytesIO(result.data)) as z:
             self.assertEqual(z.read('Telegram.exe'), b'exact candidate')
             self.assertEqual(z.read('README.txt'), beta.README.encode())
+            for name in companions:
+                self.assertEqual(z.read(name), name.encode())
         self.assertEqual(result.data, beta.portable_package(source.getvalue(), '7.3.5-r12', readme_override=beta.README.encode()).data)
 
     def test_safe_extraction_rejects_duplicates_paths_links_and_unknown_files(self):

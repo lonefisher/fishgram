@@ -4,7 +4,7 @@
 
 2026-12-02 起有两条分开的公开通道。正式通道保持不带 `-beta` 的普通 Release。beta 是新增的测试通道，用来发测试身份包，不替代正式通道。
 
-正式通道仍是 `publish-beta-attachments.yml`。它只接受 fishgram `main` 上受保护产品候选，标签是 `v` 加候选版本，例如将来的 `v7.4.7-r15`，不附加 `-beta`。`prerelease` 为 false，并设为 Latest。Scoop 清单名是 `fishgram`，更新命令是 `scoop update fishgram`。这条通道不接受 tdesktop 草稿分支或测试身份包。配方里的 `channel` 只记录构建该候选时的配方值，不决定这条正式 Release 的标签后缀。
+正式通道仍是 `publish-beta-attachments.yml`。它只接受 fishgram `main` 上受保护产品候选，标签是 `v` 加候选版本，例如将来的 `v7.6.0-r15`，不附加 `-beta`。`prerelease` 为 false，并设为 Latest。Scoop 清单名是 `fishgram`，更新命令是 `scoop update fishgram`。这条通道不接受 tdesktop 草稿分支或测试身份包。配方里的 `channel` 只记录构建该候选时的配方值，不决定这条正式 Release 的标签后缀。
 
 beta 测试通道使用 `publish-beta-test-package.yml`，只发布 `config/beta-test-package.json` 和发布器共同锁定的原始测试 ZIP。标签取程序显示版本并加 `-beta` 后缀，`prerelease` 为 true，`make_latest` 为 false。Scoop 清单名是 `fishgram-beta`。所有历史预发布、标签和附件均保留，包括上一个测试包 [v7.4.7-r12-beta](https://github.com/lonefisher/fishgram/releases/tag/v7.4.7-r12-beta)。
 
@@ -48,9 +48,9 @@ NVIDIA 文件不进 git。五个 `vfx` DLL 来自未改动的 nvidia-vfx 0.2.0.0
 
 用户确认这个测试包可用之后，才做正式发布。正式包必须是新产品候选，不能把测试身份 ZIP 改个标签再发出去。
 
-1. 核对 tdesktop #41 合并提交和父仓库 gitlink。
-2. 测试包已使用 r14，后续正式发行必须提高修订号并独立验证产品候选。本次 `fishgram.json` 保持 `autoUpdate: false` 和 `releaseReady: false`。
-3. 合并指针之后，由维护者在 `main` 上取得受保护产品候选。确认该候选包含 `vfx`、`ngx`、许可和哈希清单；当前 `payloadDlls` 为空，产品打包还不会带上这些运行库，这一步可能要先改配方和打包白名单。
+1. 核对 [tdesktop #45](https://github.com/lonefisher/tdesktop/pull/45) 的合并提交 `3104338272e6f518f81a04cff8d455d42422e118` 与父仓库 gitlink。
+2. 7.6.0-r15 独立构建，保持 `autoUpdate: false` 和 `releaseReady: false`。源码 PR 的 7.6.0-r14 仅供测试，已发布的 7.4.7-r14-beta 及其锁定记录保持原样。
+3. 合并指针之后，由维护者在 `main` 上取得受保护产品候选。核对 PE 版本、`modules`、`vfx`、`ngx`、许可、签名和哈希清单，按[维护指南](UPDATING.md#测试构建与候选打包)实测全新目录下的增强功能。
 4. 用现有 `publish-beta-attachments.yml`，先 `publish_externally=false`，再经批准真正发布。标签不带 `-beta`，`prerelease` 为 false，并设为 Latest。
 5. 公开读回之后再更新 `bucket/fishgram.json` 的版本、URL 和哈希。`fishgram-beta` 保持独立，直到维护者决定停用测试通道。
 
