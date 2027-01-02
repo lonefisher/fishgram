@@ -35,6 +35,17 @@ jobs:
           $recipe=Get-Content -Raw fishgram.json | ConvertFrom-Json
           git -C tdesktop fetch --depth=1 origin $recipe.upstreamCommit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify corresponding source and license evidence before merge
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'fishgram-pr-source.zip'
+          $inventory = Join-Path $env:RUNNER_TEMP 'fishgram-pr-licenses.json'
+          python -B tools/export_source.py --root . --parent-commit $env:GITHUB_SHA --output $archive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tools/license_inventory.py --archive $archive --pre-export --output $inventory
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          (Get-Content -Raw -LiteralPath $inventory | ConvertFrom-Json).summary | ConvertTo-Json -Compress
       - name: Repository, recipe and script checks
         shell: pwsh
         run: |
