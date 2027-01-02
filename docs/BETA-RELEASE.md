@@ -48,7 +48,7 @@ NVIDIA 文件不进 git。五个 `vfx` DLL 来自未改动的 nvidia-vfx 0.2.0.0
 
 用户确认这个测试包可用之后，才做正式发布。正式包必须是新产品候选，不能把测试身份 ZIP 改个标签再发出去。
 
-1. 核对 [tdesktop #45](https://github.com/lonefisher/tdesktop/pull/45) 的合并提交 `3104338272e6f518f81a04cff8d455d42422e118` 与父仓库 gitlink。
+1. 核对父仓库 gitlink 与 [tdesktop #46](https://github.com/lonefisher/tdesktop/pull/46) 的合并提交 `0fd3592473ca9c8bce7f0bc269d4c47c61a71922` 一致。该提交在 [v7.6.0 基线](https://github.com/lonefisher/tdesktop/pull/45) 上同时包含 [VSR 修复](https://github.com/lonefisher/tdesktop/pull/44) 和增强搜索进度修复。此前以 `31043382` 构建的同版本候选仅供诊断，不得交付。
 2. 7.6.0-r15 独立构建，保持 `autoUpdate: false` 和 `releaseReady: false`。源码 PR 的 7.6.0-r14 仅供测试，已发布的 7.4.7-r14-beta 及其锁定记录保持原样。
 3. 合并指针之后，由维护者在 `main` 上取得受保护产品候选。核对 PE 版本、`modules`、`vfx`、`ngx`、许可、签名和哈希清单，按[维护指南](UPDATING.md#测试构建与候选打包)实测全新目录下的增强功能。
 4. 用现有 `publish-beta-attachments.yml`，先 `publish_externally=false`，再经批准真正发布。标签不带 `-beta`，`prerelease` 为 false，并设为 Latest。
