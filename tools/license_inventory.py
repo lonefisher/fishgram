@@ -206,12 +206,12 @@ def inventory_archive(archive_path: str | Path, pin_config: dict | None = None) 
         for source in (pin_config or {}).get("officialSources", []):
             covered_urls = set(source.get("coversUrls", []))
             applies_here = source.get("appliesTo") == root or bool(linked_urls & covered_urls)
+            if "patchEvidence" in source:
+                applies_here = source["patchEvidence"]["path"] == root
             if not applies_here or not source.get("requiredInArchive"):
                 continue
             presence = official_by_name.get(source.get("name"), {})
-            if presence.get("present") and source.get("path", "").casefold().startswith("license") and (
-                source.get("appliesTo") == root or linked_urls & covered_urls
-            ):
+            if presence.get("present") and source.get("path", "").casefold().startswith("license"):
                 external_license_evidence.extend(presence.get("archivePaths", []))
             elif not presence.get("present"):
                 required_official_sources.append(source.get("name", source.get("path", "unknown")))
@@ -264,6 +264,24 @@ def inventory_archive(archive_path: str | Path, pin_config: dict | None = None) 
     return result
 
 
+def _verify_patch_evidence(source: dict, contents: dict[str, bytes], repositories: list[dict]) -> None:
+    """Bind a full upstream license to added SPDX declarations in reviewed patches."""
+    evidence = source["patchEvidence"]
+    root = evidence["path"]
+    commits = {item["path"]: item.get("commit") for item in repositories}
+    if commits.get(root) != evidence["commit"]:
+        raise LicenseInventoryError(f"Patch repository pin changed or missing: {root}")
+    identifier = PurePosixPath(source["path"]).stem
+    for path, digest in evidence["files"].items():
+        name = root + "/" + path
+        data = contents.get(name)
+        if data is None or sha256(data) != digest or not _repo_owns_path(name, root, set(commits)):
+            raise LicenseInventoryError(f"Missing or changed license evidence patch: {name}")
+        declarations = re.findall(r"^\+(?://|#) SPDX-License-Identifier: (.+)$", _text(data) or "", re.M)
+        if not any(identifier in line.split() for line in declarations):
+            raise LicenseInventoryError(f"Patch does not declare {identifier}: {name}")
+
+
 def _source_presence(contents: dict[str, bytes], pin_config: dict) -> list[dict]:
     sources = pin_config.get("officialSources", [])
     result = []
@@ -281,14 +299,13 @@ def _source_presence(contents: dict[str, bytes], pin_config: dict) -> list[dict]
     if declared != expected_supplements:
         raise LicenseInventoryError("Source manifest does not bind the exact pinned license supplements.")
     for source in sources:
+        if "patchEvidence" in source:
+            _verify_patch_evidence(source, contents, source_manifest["repositories"])
         digest = source.get("sha256", "")
         supplement_path = source.get("supplementPath")
-        pin = {
-            "name": source.get("name"), "path": supplement_path, "sha256": digest,
-            "pinnedUrl": source.get("pinnedUrl"), "commit": source.get("commit"),
-        }
         archive_paths = []
-        if pin in declared and supplement_path in contents and sha256(contents[supplement_path]) == digest:
+        if (_supplement_pin(source) in declared and supplement_path in contents
+                and sha256(contents[supplement_path]) == digest):
             archive_paths.append(supplement_path)
         result.append({
             "name": source.get("name"),
@@ -321,17 +338,24 @@ def supplement_entries(pin_config: dict) -> dict[str, bytes]:
     return entries
 
 
+def _supplement_pin(source: dict) -> dict:
+    pin = {
+        "name": source["name"],
+        "path": source.get("supplementPath"),
+        "sha256": source["sha256"],
+        "pinnedUrl": source["pinnedUrl"],
+        "commit": source["commit"],
+    }
+    if "patchEvidence" in source:
+        pin["patchEvidence"] = source["patchEvidence"]
+    return pin
+
+
 def supplement_manifest(pin_config: dict) -> list[dict]:
     """Return source-manifest records matching ``supplement_entries`` exactly."""
     supplement_entries(pin_config)  # Validate every body/path before emitting metadata.
     return [
-        {
-            "name": source["name"],
-            "path": source["supplementPath"],
-            "sha256": source["sha256"],
-            "pinnedUrl": source["pinnedUrl"],
-            "commit": source["commit"],
-        }
+        _supplement_pin(source)
         for source in pin_config.get("officialSources", [])
         if source.get("requiredInArchive")
     ]
@@ -410,6 +434,21 @@ def validate_config(value: dict) -> dict:
                 raise LicenseInventoryError("Pinned official license body is absent or its checksum differs.")
             if not isinstance(supplement_path, str) or not _safe_member(supplement_path):
                 raise LicenseInventoryError("Official license supplement path is unsafe or missing.")
+        if "patchEvidence" in source:
+            evidence = source["patchEvidence"]
+            if (not isinstance(evidence, dict) or not isinstance(evidence.get("path"), str)
+                    or not _safe_member(evidence["path"])
+                    or not isinstance(evidence.get("commit"), str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", evidence["commit"])
+                    or not isinstance(evidence.get("files"), dict) or not evidence["files"]
+                    or any(not isinstance(path, str) or not _safe_member(path) or not path.endswith(".patch")
+                           or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                           for path, digest in evidence["files"].items())):
+                raise LicenseInventoryError("Patch evidence requires a repository pin and exact patch hashes.")
+            if (source.get("requiredInArchive") is not True or not _is_full_license(source["content"])
+                    or not re.fullmatch(r"LICENSES/[A-Za-z0-9.-]+\.txt", source.get("path", ""))
+                    or parsed.path != f"/{repository}/{source['commit']}/{source['path']}"):
+                raise LicenseInventoryError("Patch evidence requires a pinned full license text.")
         covers_urls = source.get("coversUrls", [])
         if not isinstance(covers_urls, list) or any(not isinstance(url, str) or not url.startswith("https://") for url in covers_urls):
             raise LicenseInventoryError("Official license URL coverage is invalid.")

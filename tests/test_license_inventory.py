@@ -186,6 +186,86 @@ class LicenseInventoryTests(unittest.TestCase):
             sources[0]["content"].encode("utf-8"),
         )
 
+    def test_reviewed_qt_patches_retain_all_declared_open_license_texts(self):
+        config = inventory._load_config(SCRIPT.parents[1] / "config/license-sources.json")
+        coverage = {}
+        for source in config["officialSources"]:
+            evidence = source.get("patchEvidence", {})
+            if evidence.get("path") != "tdesktop/Telegram/ThirdParty/patches":
+                continue
+            self.assertEqual(evidence["commit"], "0d3c64f3fc7703e7f54379b178bf8568ba6dda77")
+            for path in evidence["files"]:
+                coverage.setdefault(path, set()).add(Path(source["path"]).stem)
+        self.assertEqual(coverage, {
+            "qtbase_6.12.1/0069-backport-widgets-set-attributes.patch": {"BSD-3-Clause", "GPL-3.0-only"},
+            "qtsvg_6.12.1/0002-bound-dash-expansion-per-render.patch": {
+                "GPL-2.0-only", "GPL-3.0-only", "LGPL-3.0-only",
+            },
+        })
+
+    def patch_archive(self, *, patch=None, commit="b" * 40, omit=None, rehash=False):
+        # Use the reviewed license body but a small, synthetic patch repository.
+        config = inventory._load_config(SCRIPT.parents[1] / "config/license-sources.json")
+        source = next(s for s in config["officialSources"] if s["path"] == "LICENSES/GPL-3.0-only.txt")
+        declaration = b"+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only\n"
+        if patch is None:
+            patch = declaration
+        source["patchEvidence"] = {
+            "path": "vendor/linked", "commit": "b" * 40,
+            "files": {"qt/change.patch": sha256(patch if rehash else declaration)},
+        }
+        config = inventory.validate_config({"schemaVersion": 1, "officialSources": [source]})
+        files = dict(self.files)
+        if omit != "patch":
+            files["vendor/linked/qt/change.patch"] = patch
+        files["config/license-sources.json"] = json.dumps(config).encode()
+        if omit != "license":
+            files.update(inventory.supplement_entries(config))
+        manifest = json.loads(self.manifest_bytes)
+        manifest["repositories"][1]["commit"] = commit
+        manifest["licenseSupplements"] = inventory.supplement_manifest(config)
+        if omit == "binding":
+            del manifest["licenseSupplements"][0]["patchEvidence"]
+        manifest["files"] = {n: {"size": len(d), "sha256": sha256(d)} for n, d in files.items()}
+        with zipfile.ZipFile(self.archive_path, "w") as archive:
+            for name, data in files.items():
+                archive.writestr(name, data)
+            archive.writestr("source-manifest.json", json.dumps(manifest))
+        return config
+
+    def test_pinned_patch_license_text_is_required_and_bound_to_its_declaration(self):
+        config = self.patch_archive()
+        report = inventory.verify_license_evidence(self.archive_path, config)
+        linked = next(repo for repo in report["repositories"] if repo["path"] == "vendor/linked")
+        self.assertEqual(linked["externalLicenseEvidence"], [config["officialSources"][0]["supplementPath"]])
+        for args, message in (
+            ({"omit": "license"}, "Unresolved license evidence"),
+            ({"omit": "binding"}, "exact pinned license supplements"),
+            ({"omit": "patch"}, "Missing or changed"),
+            ({"commit": "f" * 40}, "Patch repository pin"),
+            ({"patch": b"changed"}, "Missing or changed"),
+            ({"patch": b"-// SPDX-License-Identifier: GPL-3.0-only\n", "rehash": True}, "does not declare"),
+            ({"patch": b"+# SPDX-License-Identifier: LGPL-3.0-only\n", "rehash": True}, "does not declare"),
+        ):
+            with self.subTest(args=args):
+                config = self.patch_archive(**args)
+                with self.assertRaisesRegex(inventory.LicenseInventoryError, message):
+                    inventory.verify_license_evidence(self.archive_path, config)
+
+    def test_patch_configuration_rejects_an_unpinned_scope_or_short_notice(self):
+        for invalid in ({"commit": "master"}, {"files": {}}, {"files": {"../x.patch": "a" * 64}}):
+            with self.subTest(invalid=invalid):
+                config = self.patch_archive()
+                config["officialSources"][0]["patchEvidence"].update(invalid)
+                with self.assertRaisesRegex(inventory.LicenseInventoryError, "exact patch hashes"):
+                    inventory.validate_config(config)
+        config = self.patch_archive()
+        source = config["officialSources"][0]
+        source["content"] = "SPDX-License-Identifier: GPL-3.0-only"
+        source["sha256"] = sha256(source["content"].encode())
+        with self.assertRaisesRegex(inventory.LicenseInventoryError, "full license text"):
+            inventory.validate_config(config)
+
     def test_inventory_requires_manifest_bound_license_supplement(self):
         source = {
             "name": "Pinned license", "repository": "owner/repository", "commit": "d" * 40,
